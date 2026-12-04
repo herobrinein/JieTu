@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#f8fafc">
+  <meta name="description" content="界图，查看省、市、区县和街镇界线的行政区划地图。">
+  <title>界图 · 行政区划地图</title>
+  <link rel="icon" href="./assets/icon.png">
+  <link rel="stylesheet" href="./vendor/leaflet.css">
+  <link rel="stylesheet" href="./vendor/maplibre-gl.css">
+  <link rel="stylesheet" href="./vendor/openlayers.css">
+  <link rel="stylesheet" href="./style.css">
+  <script defer src="./vendor/leaflet.js"></script>
+  <script defer src="./vendor/maplibre-gl.js"></script>
+  <script defer src="./vendor/leaflet-maplibre-gl.js"></script>
+  <script defer src="./vendor/geographiclib-geodesic.min.js"></script>
+  <script type="module" src="./app.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <a href="./" class="brand" aria-label="界图首页"><img src="./assets/icon.png" alt="" width="38" height="38"><span><strong>界图</strong><small>行政区划地图</small></span></a>
+    <button class="search-trigger" id="search-open" type="button"><span data-icon="search"></span><span class="search-placeholder">搜索区划、拼音或代码</span><kbd>⌘ K</kbd></button>
+    <div class="top-actions">
+      <button class="top-button" id="locate" title="定位" aria-label="定位"><span data-icon="navigation"></span><span class="action-label">定位</span></button>
+      <button class="top-button" id="settings-open" title="地图设置" aria-label="地图设置"><span data-icon="settings"></span><span class="action-label">设置</span></button>
+    </div>
+  </header>
+
+  <main class="workspace" aria-label="行政区划地图">
+    <div id="map" aria-label="行政区划地图，点击或长按选择区划"></div>
+    <aside class="sidebar" aria-label="区划和收藏">
+      <div class="panel-top">
+        <div class="panel-tabs" aria-label="面板">
+          <button class="is-active" data-tab="browse" aria-pressed="true"><span data-icon="layers"></span>区划</button>
+          <button data-tab="saved" aria-pressed="false"><span data-icon="bookmark"></span>收藏</button>
+        </div>
+        <button id="panel-toggle" class="icon-button compact-toggle" title="展开区划面板" aria-label="展开区划面板" aria-expanded="false"><span data-icon="chevron-up"></span></button>
+      </div>
+      <div id="panel-content" class="panel-content"><div class="panel-loading">正在加载区划…</div></div>
+    </aside>
+
+    <div class="map-tools">
+      <div class="control-cluster">
+        <button id="zoom-in" class="icon-button" title="放大" aria-label="放大"><span data-icon="plus"></span></button>
+        <button id="zoom-out" class="icon-button" title="缩小" aria-label="缩小"><span data-icon="minus"></span></button>
+      </div>
+      <div class="control-cluster">
+        <button id="nationwide" class="icon-button" title="查看全国" aria-label="查看全国"><span data-icon="globe"></span></button>
+        <button id="show-names" class="icon-button" title="显示区划名" aria-label="显示区划名" aria-pressed="false"><span data-icon="tag"></span></button>
+      </div>
+      <div class="control-cluster">
+        <button id="measure" class="icon-button" title="两点测距" aria-label="两点测距" aria-pressed="false"><span data-icon="ruler"></span></button>
+        <button id="export" class="icon-button" title="导出地图图片" aria-label="导出地图图片"><span data-icon="download"></span></button>
+      </div>
+    </div>
+
+    <div class="legend-card">
+      <button class="legend-selector" id="layers-open" aria-haspopup="true" aria-expanded="false"><span class="legend-symbol" data-icon="layers"></span><span><strong>界线图层</strong><small id="layer-summary">随缩放切换</small></span><span class="legend-chevron" data-icon="chevron-down"></span></button>
+      <div id="legend-rows" class="legend-rows"></div>
+      <button id="scale" class="map-scale" type="button" title="打开比例尺校准" hidden><span id="scale-mark" class="ruler-mark" aria-hidden="true"></span><span id="scale-value"></span></button>
+      <div id="layer-menu" class="layer-menu" hidden></div>
+    </div>
+    <div id="measure-reticle" class="measure-reticle" aria-hidden="true" hidden></div>
+    <section id="measurement" class="measurement-card" aria-label="两点测距" hidden>
+      <div class="measurement-result" aria-live="polite"><span id="measurement-label" hidden>直线距离</span><strong id="measurement-value"></strong></div>
+      <div class="measurement-actions">
+        <button id="measure-center" class="action-pill" type="button">选取地图中心</button>
+        <button id="measure-reset" class="action-pill" type="button" hidden>重测</button>
+        <button id="measure-end" class="action-pill" type="button">结束</button>
+      </div>
+    </section>
+    <button type="button" class="status-message" id="status" role="status" aria-live="polite" hidden></button>
+  </main>
+
+  <dialog id="favorite-dialog" aria-labelledby="favorite-title" class="dialog search-dialog">
+    <header class="dialog-header"><h2 id="favorite-title">收藏区划</h2><button class="icon-button" data-close title="关闭" aria-label="关闭"><span data-icon="x"></span></button></header>
+    <form id="favorite-form" class="saved-create favorite-form"><input id="favorite-group" maxlength="40" placeholder="分组名称（可选）" aria-label="分组名称（可选）" autofocus><button id="favorite-submit" class="primary-button" type="submit">收藏</button></form>
+  </dialog>
+
+  <dialog id="search-dialog" aria-labelledby="search-title" class="dialog search-dialog">
+    <header class="dialog-header"><h2 id="search-title">搜索区划</h2><button class="icon-button" data-close title="关闭" aria-label="关闭"><span data-icon="x"></span></button></header>
+    <label class="search-input"><span data-icon="search"></span><input id="search-input" type="search" autocomplete="off" placeholder="例如 福州市、jin an、350111" aria-label="区划名称、拼音或代码"></label>
+    <div id="search-results" class="search-results" aria-live="polite"></div>
+  </dialog>
+
+  <dialog id="settings-dialog" aria-labelledby="settings-title" class="dialog settings-dialog">
+    <header class="dialog-header"><h2 id="settings-title">地图设置</h2><button class="icon-button" data-close title="关闭" aria-label="关闭"><span data-icon="x"></span></button></header>
+    <div class="settings-content">
+      <div class="settings-preview">
+        <div class="preview-heading"><strong>地图预览</strong><span id="preview-tier"></span>
+          <div id="preview-zoom" class="preview-zoom">
+            <button id="preview-out" class="icon-button" type="button" aria-label="缩小预览" title="缩小预览"><span data-icon="minus"></span></button>
+            <button id="preview-in" class="icon-button" type="button" aria-label="放大预览" title="放大预览"><span data-icon="plus"></span></button>
+          </div>
+        </div>
+        <canvas id="preview" role="img" aria-label="模拟地图"></canvas>
+      </div>
+      <div id="settings-fields" class="settings-fields"></div>
+    </div>
+  </dialog>
+
+  <dialog id="scale-dialog" class="dialog scale-dialog" aria-labelledby="scale-title">
+    <header class="dialog-header"><h2 id="scale-title">比例尺校准</h2><button class="icon-button" data-close type="button" title="取消" aria-label="取消"><span data-icon="x"></span></button></header>
+    <form id="scale-form" class="scale-form">
+      <div class="calibration-sample"><span id="calibration-mark" class="ruler-mark" aria-hidden="true"></span></div>
+      <label for="calibration-width">标线长度</label>
+      <input id="calibration-width" type="range" min="12" max="110" step="0.1">
+      <p>用实体尺量两端刻线，拖动滑块，让它们相距 1 厘米。</p>
+      <div class="calibration-actions"><button id="calibration-reset" class="action-pill" type="button">恢复估算值</button><button class="primary-button" type="submit">完成</button></div>
+    </form>
+  </dialog>
+
+  <dialog id="info-dialog" aria-labelledby="info-title" class="dialog info-dialog">
+    <header class="dialog-header"><h2 id="info-title"></h2><button class="icon-button" data-close title="关闭" aria-label="关闭"><span data-icon="x"></span></button></header><div id="info-content" class="info-content"></div>
+  </dialog>
+  <noscript>需要启用 JavaScript 才能浏览界图。</noscript>
+</body>
+</html>
