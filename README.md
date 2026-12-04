@@ -1,8 +1,10 @@
 # 界图 JieTu
 
-界图是一款行政区划地图。缩放时可以从全国省级区划一路看到地市、区县和有图资覆盖的乡镇街道。上下级界线可同时显示，用颜色、粗细和线型区分，也可给区域着色，或仅查看屏幕中心所在的上级区划。
+**界图是一款用来看清行政区划界线的地图。** 它起于一个日常问题。地图上标出了相邻区县的名字，两地究竟在哪里分开？打开界图，可以从全国省界一路放大到地市、区县，以及有图资覆盖的乡镇街道，查看一个地方的范围、归属和相邻关系。
 
-地图支持按名称、拼音或区划代码查询，查看区划详情和下辖区域，并提供比例尺校准、两点直线测距、收藏及地图图片导出。各端的底图和部分功能随平台而异。界图的代码由 **OpenAI Codex 辅助完成**。
+比如，想知道福州市辖哪些区县，可以先搜索福州市，再从下辖列表进入晋安区。想看看晋安区与鼓楼区在哪里相接，可以放大到区县级，沿着界线查看两侧的范围。
+
+界图的代码由 **OpenAI Codex 辅助完成**。
 
 ## 下载与在线使用
 
@@ -12,11 +14,27 @@
 
 [**在线打开界图 · GitHub Pages**](https://herobrinein.github.io/JieTu/) · [查看全部发布资源](https://github.com/herobrinein/JieTu/releases)
 
-| 版本 | 当前发布 | 源码 |
+| 平台 | 1.0 版本特点 | 源码与构建说明 |
 | --- | --- | --- |
-| iOS / iPadOS | 1.0，适用于 iOS 26 或 iPadOS 26 及以上。随包提供区划数据，底图由 MapKit 提供。IPA 需要自行签名。 | [ios 分支](https://github.com/herobrinein/JieTu/tree/ios) |
-| Android | 1.0，适用于 Android 8.0 及以上。APK 使用调试签名，内置离线底图与区划数据。 | [android 分支](https://github.com/herobrinein/JieTu/tree/android) |
-| Web | 1.0，可在线使用，也提供通过浏览器打开的 macOS 通用版和 Windows 启动包。 | [web 分支](https://github.com/herobrinein/JieTu/tree/web) |
+| iOS / iPadOS | 适用于 iOS 26、iPadOS 26 及以上，使用 Apple MapKit 底图和系统定位蓝点。区划数据随应用打包，底图完整加载需要联网。点选的位置可在 Apple 地图打开。发布的 IPA 需自行签名。 | [ios 分支](https://github.com/herobrinein/JieTu/tree/ios) |
+| Android | 适用于 Android 8.0 及以上，使用 MapLibre Native。全国概览底图和区划可离线浏览，福州及福清周边有街道详图，三沙及邻近海域有岛礁底图。点选的位置可以交给已安装的地图应用打开。发布的 APK 使用调试签名。 | [android 分支](https://github.com/herobrinein/JieTu/tree/android) |
+| Web | 浏览器直接打开，手机使用可折叠面板，平板和桌面使用侧栏。也提供 macOS 通用版与 Windows x64 / ARM64 启动包，解压后通过默认浏览器运行。在线底图和百科需要联网。 | [web 分支](https://github.com/herobrinein/JieTu/tree/web) |
+
+## 看懂界线与区划关系
+
+- **随缩放深入查看。** 大范围看省级界线，放大后查看地市和区县。开启「乡镇街道界线」后，有图资的地方还可继续放大到街镇。图层也可以固定在某一级，便于跨地区对照。
+- **同时分辨两级。** 开启「显示上级界线」后，上级用较粗的实线，下级可用短虚线或点线。开启「区划着色」还能给当前最细一级的区划填上半透明色。线型、地名密度和填色都可在设置预览里对照调整。
+- **只看一个上级区划。** 在同时显示上下级界线时开启「中心聚焦模式」，显示的界线会随地图中心所在的上级区划自动切换。例如在区县视图把中心移到晋安区，就能集中查看福州市轮廓与市内各区县。选中单个区划后，还可用专注着色突出它的范围。
+- **沿上下级和交界查找。** 搜索支持地名、拼音和区划代码。打开详情可以回到上一级、浏览下辖区划，或在共有界线附近使用「查看交界」，同时看清两侧范围与共用的界线。区县的下辖信息还可用来查看已收录的街镇。
+
+## 第一次使用
+
+1. 在地图里搜索「福州市」或输入区划代码 `350100`。打开结果后，地图会移到福州并高亮它的轮廓。
+2. 放大到区县级，从下辖列表打开「晋安区」，也可以直接查询地图上的位置。iOS 和 Android 版长按地图查询区划，网页版可直接点按。
+3. 打开「两点测距」，在地图上选 A、B 两点即可得到地表直线距离。比例尺会跟随缩放变化，点按可用实体尺校准刻线长度。
+4. 常看的区域可以按组收藏，也可以保存当前视角。需要分享时，可将地图和当前显示的区划界线导出为 PNG。
+
+点击定位按钮可回到当前位置，需要授予系统或浏览器定位权限。手机端可点定位蓝点查看所属区划和定位精度。区划详情还提供百科入口，可选百度百科或中文维基百科，内容由相应网站提供。
 
 ## 软件截图
 
@@ -32,8 +50,10 @@
 
 ![界图网页版的福州市地图与下辖区划面板](docs/screenshots/web.png)
 
-## 数据来源
+## 图资覆盖与来源
 
-行政区划使用 CTAmap、OpenStreetMap 和台湾地区地方区划开放数据，各项目 README 有快照、处理方式及署名。地图上的覆盖和精度受各处图资影响。
+- **省级、地市级和区县级。** 主要使用 CTAmap v2.0。区划名称、归属与边界反映所用数据快照。[CTAmap 数据集](https://doi.org/10.5281/zenodo.22179207)
+- **乡镇街道及港澳地方区划。** 主要来自 OpenStreetMap，包含香港十八区、澳门堂区与填海区。各地乡镇街道的收录程度随图资而异，缺少街镇图资时可继续查看区县。[OpenStreetMap 署名与许可](https://www.openstreetmap.org/copyright)
+- **台湾地区地方区划。** 县市与乡镇市区图层使用地方区划开放数据。[县市界线](https://data.gov.tw/dataset/7442) · [乡镇市区界线](https://data.gov.tw/dataset/7441)
 
-[iOS 数据说明](https://github.com/herobrinein/JieTu/blob/ios/README.md#边界数据) · [Android 数据说明](https://github.com/herobrinein/JieTu/blob/android/README.md#地图数据) · [Web 数据说明](https://github.com/herobrinein/JieTu/blob/web/README.md#数据与底图)
+区划界线与底图分别来自不同数据源。各平台所用的数据快照、底图署名、许可与构建方法可在对应分支中查看。 [iOS 数据说明](https://github.com/herobrinein/JieTu/blob/ios/README.md#边界数据) · [Android 数据说明](https://github.com/herobrinein/JieTu/blob/android/README.md#地图数据) · [Web 数据说明](https://github.com/herobrinein/JieTu/blob/web/README.md#数据与底图)
