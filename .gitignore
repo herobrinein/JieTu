@@ -1,0 +1,9 @@
+/.gradle/
+/.tooling/
+/local.properties
+**/build/
+/app/src/main/assets/maps/regions.sqlite
+/app/src/main/assets/maps/world-low.pmtiles
+/app/src/main/assets/maps/overview.pmtiles
+/app/src/main/assets/maps/fuzhou-detail.pmtiles
+/app/src/main/assets/maps/sansha-detail.pmtiles

@@ -1,0 +1,30 @@
+{
+  "download": "https://github.com/herobrinein/JieTu/releases/download/v1.0/JieTu-Android-1.0-Debug.apk",
+  "files": [
+    {
+      "archivePath": "assets/maps/regions.sqlite",
+      "destination": "app/src/main/assets/maps/regions.sqlite",
+      "sha256": "b0e4a8d72ae2eb250e365f0b465bc50b9c4632e26d08d8d3231ff110ece701e7"
+    },
+    {
+      "archivePath": "assets/maps/world-low.pmtiles",
+      "destination": "app/src/main/assets/maps/world-low.pmtiles",
+      "sha256": "8b11d945c1c491414bd8eb450fec5946dfaae8d100f7e4f0488048f4b04700b7"
+    },
+    {
+      "archivePath": "assets/maps/overview.pmtiles",
+      "destination": "app/src/main/assets/maps/overview.pmtiles",
+      "sha256": "a474076ad522a96078c15d0389329cc0636cc3660989acff2674cd346a43518e"
+    },
+    {
+      "archivePath": "assets/maps/fuzhou-detail.pmtiles",
+      "destination": "app/src/main/assets/maps/fuzhou-detail.pmtiles",
+      "sha256": "1b73f0b9be04a27d58110fdf371ca6e87bf59f391586f768cdbc742b3a7de06c"
+    },
+    {
+      "archivePath": "assets/maps/sansha-detail.pmtiles",
+      "destination": "app/src/main/assets/maps/sansha-detail.pmtiles",
+      "sha256": "8c8cdbbea4bf3a6f8b95b42c2acbf38602a4f291a9298c8ff80755d55ac3caa9"
+    }
+  ]
+}

@@ -1,0 +1,33 @@
+plugins {
+    id "com.android.application"
+}
+
+android {
+    namespace = "org.jietu.android"
+    compileSdk = 35
+
+    defaultConfig {
+        applicationId = "org.jietu.android"
+        minSdk = 26
+        targetSdk = 35
+        versionCode = 5
+        versionName = "1.0"
+    }
+
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+
+    androidResources {
+        noCompress += "pmtiles"
+    }
+    buildFeatures {
+        buildConfig = true
+    }
+}
+
+dependencies {
+    implementation "org.maplibre.gl:android-sdk:13.6.1"
+    implementation "androidx.core:core:1.13.1"
+}
