@@ -1,0 +1,186 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {};
+	objectVersion = 60;
+	objects = {
+
+/* Begin PBXBuildFile section */
+        100000000000000000000019 /* MapDistance.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000019; };
+        100000000000000000000018 /* MapSettingsPreview.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000018; };
+        100000000000000000000016 /* HongKongMacau.sqlite in Resources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000016; };
+        100000000000000000000017 /* TaiwanLocal.sqlite in Resources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000017; };
+        100000000000000000000015 /* RegionEncyclopedia.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000015; };
+        100000000000000000000014 /* Townships.sqlite in Resources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000014; };
+        100000000000000000000013 /* MapSharing.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000013; };
+        100000000000000000000011 /* BoundaryFrameRenderer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000011; };
+        100000000000000000000012 /* BoundaryStrokes.metal in Resources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000012; };
+        100000000000000000000010 /* BoundaryCanvas.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000010; };
+        100000000000000000000009 /* BoundaryDrawing.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000009; };
+		100000000000000000000001 /* JieTuApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000001; };
+		100000000000000000000002 /* BoundaryMap.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000002; };
+		100000000000000000000003 /* Boundaries.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000003; };
+		100000000000000000000004 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000004; };
+		100000000000000000000005 /* Boundaries.sqlite in Resources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000005; };
+		100000000000000000000006 /* libsqlite3.tbd in Frameworks */ = {isa = PBXBuildFile; fileRef = 200000000000000000000006; };
+/* End PBXBuildFile section */
+
+/* Begin PBXFileReference section */
+        200000000000000000000019 /* MapDistance.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MapDistance.swift; sourceTree = "<group>"; };
+        200000000000000000000018 /* MapSettingsPreview.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MapSettingsPreview.swift; sourceTree = "<group>"; };
+        200000000000000000000016 /* HongKongMacau.sqlite */ = {isa = PBXFileReference; lastKnownFileType = file; path = Resources/HongKongMacau.sqlite; sourceTree = "<group>"; };
+        200000000000000000000017 /* TaiwanLocal.sqlite */ = {isa = PBXFileReference; lastKnownFileType = file; path = Resources/TaiwanLocal.sqlite; sourceTree = "<group>"; };
+        200000000000000000000015 /* RegionEncyclopedia.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RegionEncyclopedia.swift; sourceTree = "<group>"; };
+        200000000000000000000014 /* Townships.sqlite */ = {isa = PBXFileReference; lastKnownFileType = file; path = Resources/Townships.sqlite; sourceTree = "<group>"; };
+        200000000000000000000013 /* MapSharing.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MapSharing.swift; sourceTree = "<group>"; };
+        200000000000000000000011 /* BoundaryFrameRenderer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BoundaryFrameRenderer.swift; sourceTree = "<group>"; };
+        200000000000000000000012 /* BoundaryStrokes.metal */ = {isa = PBXFileReference; lastKnownFileType = text; path = Resources/BoundaryStrokes.metal; sourceTree = "<group>"; };
+        200000000000000000000010 /* BoundaryCanvas.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BoundaryCanvas.swift; sourceTree = "<group>"; };
+        200000000000000000000009 /* BoundaryDrawing.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BoundaryDrawing.swift; sourceTree = "<group>"; };
+		200000000000000000000001 /* JieTuApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = JieTuApp.swift; sourceTree = "<group>"; };
+		200000000000000000000002 /* BoundaryMap.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BoundaryMap.swift; sourceTree = "<group>"; };
+		200000000000000000000003 /* Boundaries.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Boundaries.swift; sourceTree = "<group>"; };
+		200000000000000000000004 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		200000000000000000000005 /* Boundaries.sqlite */ = {isa = PBXFileReference; lastKnownFileType = file; path = Resources/Boundaries.sqlite; sourceTree = "<group>"; };
+		200000000000000000000006 /* libsqlite3.tbd */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.text-based-dylib-definition; name = libsqlite3.tbd; path = usr/lib/libsqlite3.tbd; sourceTree = SDKROOT; };
+		200000000000000000000007 /* JieTu.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = JieTu.app; sourceTree = BUILT_PRODUCTS_DIR; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		300000000000000000000001 /* Frameworks */ = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (100000000000000000000006,); runOnlyForDeploymentPostprocessing = 0; };
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		400000000000000000000001 /* Root */ = {
+			isa = PBXGroup;
+			children = (400000000000000000000002, 200000000000000000000008, 200000000000000000000006, 400000000000000000000003,);
+			sourceTree = "<group>";
+		};
+		400000000000000000000002 /* JieTu */ = {
+			isa = PBXGroup;
+			children = (200000000000000000000019, 200000000000000000000018, 200000000000000000000016, 200000000000000000000017, 200000000000000000000015, 200000000000000000000014, 200000000000000000000013, 200000000000000000000011, 200000000000000000000012, 200000000000000000000010, 200000000000000000000009, 200000000000000000000001, 200000000000000000000002, 200000000000000000000003, 200000000000000000000004, 200000000000000000000005,);
+			path = JieTu;
+			sourceTree = "<group>";
+		};
+		400000000000000000000003 /* Products */ = {
+			isa = PBXGroup;
+			children = (200000000000000000000007,);
+			name = Products;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		500000000000000000000001 /* JieTu */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 900000000000000000000002;
+			buildPhases = (300000000000000000000002, 300000000000000000000001, 300000000000000000000003,);
+			buildRules = ();
+			dependencies = ();
+			name = JieTu;
+			productName = JieTu;
+			productReference = 200000000000000000000007;
+			productType = "com.apple.product-type.application";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		600000000000000000000001 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = YES;
+				LastSwiftUpdateCheck = 2650;
+				LastUpgradeCheck = 2650;
+				TargetAttributes = { 500000000000000000000001 = { CreatedOnToolsVersion = 26.5; }; };
+			};
+			buildConfigurationList = 900000000000000000000001;
+			compatibilityVersion = "Xcode 15.0";
+			developmentRegion = "zh-Hans";
+			hasScannedForEncodings = 0;
+			knownRegions = ("zh-Hans", Base,);
+			mainGroup = 400000000000000000000001;
+			productRefGroup = 400000000000000000000003;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (500000000000000000000001,);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		300000000000000000000003 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (100000000000000000000016, 100000000000000000000017, 100000000000000000000014, 100000000000000000000012, 100000000000000000000004, 100000000000000000000005,);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		300000000000000000000002 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (100000000000000000000019, 100000000000000000000018, 100000000000000000000015, 100000000000000000000013, 100000000000000000000011, 100000000000000000000010, 100000000000000000000009, 100000000000000000000001, 100000000000000000000002, 100000000000000000000003,);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin XCBuildConfiguration section */
+		800000000000000000000001 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CLANG_ENABLE_MODULES = YES;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_TESTABILITY = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
+				ONLY_ACTIVE_ARCH = YES;
+				SDKROOT = iphoneos;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG $(inherited)";
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+			};
+			name = Debug;
+		};
+		800000000000000000000002 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CLANG_ENABLE_MODULES = YES;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
+				SDKROOT = iphoneos;
+				SWIFT_COMPILATION_MODE = wholemodule;
+			};
+			name = Release;
+		};
+		800000000000000000000003 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = 200000000000000000000008;
+			buildSettings = {};
+			name = Debug;
+		};
+		800000000000000000000004 /* Release */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = 200000000000000000000008;
+			buildSettings = {};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+		200000000000000000000008 /* App.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = App.xcconfig; sourceTree = SOURCE_ROOT; };
+
+/* Begin XCConfigurationList section */
+		900000000000000000000001 /* Build configuration list for PBXProject */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (800000000000000000000001, 800000000000000000000002,);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		900000000000000000000002 /* Build configuration list for PBXNativeTarget */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (800000000000000000000003, 800000000000000000000004,);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+	};
+	rootObject = 600000000000000000000001;
+}

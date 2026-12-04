@@ -1,0 +1,25 @@
+{
+  "download": "https://github.com/herobrinein/JieTu/releases/download/v1.0/JieTu-1.0-Unsigned.ipa",
+  "files": [
+    {
+      "archivePath": "Payload/JieTu.app/Boundaries.sqlite",
+      "destination": "JieTu/Resources/Boundaries.sqlite",
+      "sha256": "3a3c46355a3295cc7d3885768321ad03337a037c8ceb1ce568d993609dc512d5"
+    },
+    {
+      "archivePath": "Payload/JieTu.app/HongKongMacau.sqlite",
+      "destination": "JieTu/Resources/HongKongMacau.sqlite",
+      "sha256": "4e6d633693e36f9593e834cc9412f1d7fae81535b885e9de99f1cd7e0cce3a4e"
+    },
+    {
+      "archivePath": "Payload/JieTu.app/TaiwanLocal.sqlite",
+      "destination": "JieTu/Resources/TaiwanLocal.sqlite",
+      "sha256": "98d75f756949f51c67677b680ae578f4997cd7c7e9eb681185e26f7d83ba7dfa"
+    },
+    {
+      "archivePath": "Payload/JieTu.app/Townships.sqlite",
+      "destination": "JieTu/Resources/Townships.sqlite",
+      "sha256": "8e1baa02f3017e788bea89661d414c4bc1315472e07dd857bbf4a1a7b660ba6c"
+    }
+  ]
+}

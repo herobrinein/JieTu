@@ -1,0 +1,370 @@
+#!/usr/bin/env python3
+"""Build the app's boundary database from CTAmap 2026 province/prefecture/county GeoPackages."""
+
+import argparse
+import itertools
+import math
+import sqlite3
+import struct
+from collections import defaultdict
+from pathlib import Path
+
+SCALE = 1_000_000
+MASK = (1 << 32) - 1
+LEVELS = ("province", "prefecture", "county")
+TOLERANCES = ((8_500, 2_500, 28), (3_500, 650, 28), (2_000, 180, 28))
+FINE_TOLERANCE = 28
+
+
+def point(x, y):
+    return (round(x * SCALE) << 32) | (round(y * SCALE) & MASK)
+
+
+def xy(value):
+    return value >> 32, value & MASK
+
+
+def polygons(blob):
+    if blob[:2] != b"GP":
+        raise ValueError("Expected GeoPackage geometry")
+    envelope_sizes = {0: 0, 1: 32, 2: 48, 3: 48, 4: 64}
+    offset = 8 + envelope_sizes[(blob[3] >> 1) & 7]
+
+    def header(expected_type):
+        nonlocal offset
+        endian = "<" if blob[offset] else ">"
+        kind, count = struct.unpack_from(endian + "II", blob, offset + 1)
+        if kind != expected_type:
+            raise ValueError(f"Unexpected WKB type {kind}")
+        offset += 9
+        return endian, count
+
+    _, polygon_count = header(6)
+    for _ in range(polygon_count):
+        endian, ring_count = header(3)
+        rings = []
+        for _ in range(ring_count):
+            count, = struct.unpack_from(endian + "I", blob, offset)
+            offset += 4
+            coordinates = struct.iter_unpack(endian + "dd", memoryview(blob)[offset:offset + 16 * count])
+            offset += count * 16
+            ring = [key for key, _ in itertools.groupby(point(x, y) for x, y in coordinates)]
+            if len(ring) >= 4 and ring[0] == ring[-1]:
+                rings.append(ring)
+        if rings:
+            yield rings
+
+
+def bounds(points):
+    coordinates = list(map(xy, points))
+    west, east = min(x for x, _ in coordinates), max(x for x, _ in coordinates)
+    south, north = min(y for _, y in coordinates), max(y for _, y in coordinates)
+    return west, east, south, north
+
+
+def simplify(path, tolerance):
+    if len(path) <= 2:
+        return path
+    coords = list(map(xy, path))
+    keep = {0, len(path) - 1}
+    stack = [(0, len(path) - 1)]
+    limit = tolerance * tolerance
+    while stack:
+        first, last = stack.pop()
+        x, y = coords[first]
+        dx, dy = coords[last][0] - x, coords[last][1] - y
+        length = dx * dx + dy * dy
+        best, pivot = limit, None
+        for index in range(first + 1, last):
+            px, py = coords[index][0] - x, coords[index][1] - y
+            projection = max(0, min(length, px * dx + py * dy)) / length if length else 0
+            distance = (px - dx * projection) ** 2 + (py - dy * projection) ** 2
+            if distance > best:
+                best, pivot = distance, index
+        if pivot is not None:
+            keep.add(pivot)
+            stack.extend(((first, pivot), (pivot, last)))
+    return [path[index] for index in sorted(keep)]
+
+
+def unsigned_varint(value, output):
+    while value >= 128:
+        output.append((value & 127) | 128)
+        value >>= 7
+    output.append(value)
+
+
+def encode(paths):
+    result = bytearray()
+    unsigned_varint(len(paths), result)
+    for path in paths:
+        unsigned_varint(len(path), result)
+        previous_x = previous_y = 0
+        for key in path:
+            x, y = xy(key)
+            for delta in (x - previous_x, y - previous_y):
+                unsigned_varint((delta << 1) ^ (delta >> 31), result)
+            previous_x, previous_y = x, y
+    return result
+
+
+def add_edge(graph, start, end):
+    graph[start].add(end)
+    graph[end].add(start)
+
+
+def chains(graph):
+    # Break at junctions before simplification so adjacent borders meet at the same vertex.
+    junctions = {node for node, neighbors in graph.items() if len(neighbors) != 2}
+
+    def follow(start, end):
+        path = [start]
+        graph[start].remove(end)
+        graph[end].remove(start)
+        while end not in junctions and graph[end]:
+            path.append(end)
+            next_node = graph[end].pop()
+            graph[next_node].remove(end)
+            end = next_node
+        return path + [end]
+
+    for node in sorted(junctions):
+        while graph[node]:
+            yield follow(node, min(graph[node]))
+    for node, neighbors in graph.items():
+        while neighbors:
+            yield follow(node, min(neighbors))
+
+
+def chunks(path):
+    start = 0
+    start_x, start_y = xy(path[0])
+    for index, key in enumerate(path[1:], 1):
+        x, y = xy(key)
+        if index - start >= 128 or abs(x - start_x) >= 600_000 or abs(y - start_y) >= 600_000:
+            yield path[start:index + 1]
+            start = index
+            start_x, start_y = x, y
+    if start < len(path) - 1:
+        yield path[start:]
+
+
+def area(ring):
+    coordinates = list(map(xy, ring))
+    return abs(sum(x1 * y2 - x2 * y1 for (x1, y1), (x2, y2)
+                   in zip(coordinates, coordinates[1:])))
+
+
+def label_points(polygon):
+    # Pick a central interior point on the largest land component, accounting for holes.
+    rings = [list(map(xy, ring)) for ring in polygon]
+    west, east, south, north = bounds(polygon[0])
+    center_y = (south + north) / 2
+    candidates = []
+    for fraction in (0.5, 0.4, 0.6, 0.3, 0.7, 0.2, 0.8, 0.1, 0.9, 0.02, 0.98):
+        y = south + (north - south) * fraction
+        crossings = sorted(x1 + (y - y1) * (x2 - x1) / (y2 - y1)
+                           for ring in rings
+                           for (x1, y1), (x2, y2) in zip(ring, ring[1:])
+                           if (y1 > y) != (y2 > y))
+        for left, right in zip(crossings[::2], crossings[1::2]):
+            width = right - left
+            score = width - abs(y - center_y) * 0.85
+            if width > 0:
+                candidates.append((score, (left + right) / 2, y))
+    if not candidates:
+        x, y = xy(polygon[0][0])
+        return [(x / SCALE, y / SCALE)]
+    return [(x / SCALE, y / SCALE) for _, x, y in sorted(candidates, reverse=True)]
+
+
+def projected(lon, lat):
+    world = 1 << 28
+    sine = math.sin(math.radians(lat))
+    return ((lon + 180) / 360 * world,
+            (0.5 - math.log((1 + sine) / (1 - sine)) / (4 * math.pi)) * world)
+
+
+def label_clearance(anchor, rings):
+    px, py = projected(*anchor)
+    inside = False
+    closest = math.inf
+    for points in rings:
+        for (x1, y1), (x2, y2) in zip(points, points[1:]):
+            dx, dy = x2 - x1, y2 - y1
+            rel_x, rel_y = px - x1, py - y1
+            if (y1 > py) != (y2 > py) and px < x1 + (py - y1) * dx / dy:
+                inside = not inside
+            length = dx * dx + dy * dy
+            fraction = max(0, min(1, (rel_x * dx + rel_y * dy) / length)) if length else 0
+            distance = (rel_x - fraction * dx) ** 2 + (rel_y - fraction * dy) ** 2
+            closest = min(closest, distance)
+    return max(0, math.sqrt(closest) - 1) if inside else 0
+
+
+def best_label_anchor(polygon, outlines, component_bounds):
+    candidates = label_points(polygon)
+    anchor = candidates[0]
+    projected_rings = [[projected(x / SCALE, y / SCALE) for x, y in map(xy, ring)]
+                       for ring in outlines]
+    clearance = label_clearance(anchor, projected_rings)
+    west, east, south, north = (value / SCALE for value in component_bounds)
+    x0, y0 = projected(west, north)
+    x1, y1 = projected(east, south)
+    if clearance >= 0.15 * min(x1 - x0, y1 - y0):
+        return anchor, clearance
+
+    # Keep a central location, but prefer a nearby interior site if the first is too close to the edge.
+    center_x, center_y = projected(*anchor)
+    score = clearance
+    for candidate in candidates[1:13]:
+        available = label_clearance(candidate, projected_rings)
+        x, y = projected(*candidate)
+        candidate_score = available - math.hypot(x - center_x, y - center_y) * 0.09
+        if candidate_score > score:
+            anchor, clearance, score = candidate, available, candidate_score
+    return anchor, clearance
+
+
+def rows(source, level):
+    table, = source.execute("SELECT table_name FROM gpkg_geometry_columns").fetchone()
+    parent_province = '"省级"' if level else "NULL"
+    parent_city = '"地级"' if level == 2 else "NULL"
+    name, code, kind = (
+        ('"省"', '"省级码"', '"省类型"'),
+        ('"地名"', '"区划码"', '"地级类"'),
+        ('"地名"', '"区划码"', '"县级类"'),
+    )[level]
+    return source.execute(
+        f'SELECT {code}, {name}, {kind}, {parent_province}, {parent_city}, '
+        f'VAR_NAME, ENG_NAME, geom FROM "{table}" WHERE geom IS NOT NULL ORDER BY {code}'
+    )
+
+
+def useful_name(name):
+    return name and name.strip() not in ("0", "不统计", "县级行政区划", "省直辖县级行政区划")
+
+
+def import_level(db, source_path, level, parent_edges):
+    graphs = (defaultdict(set), defaultdict(set))
+    own_edges = set()
+    with sqlite3.connect(f"{source_path.resolve().as_uri()}?mode=ro", uri=True) as source:
+        for code, name, kind, province, prefecture, pinyin, english, blob in rows(source, level):
+            geometry = list(polygons(blob))
+            if not geometry:
+                continue
+            rings = list(itertools.chain.from_iterable(geometry))
+            for ring in rings:
+                for start, end in zip(ring, ring[1:]):
+                    first, second = sorted((start, end))
+                    key = (first << 64) | second
+                    add_edge(graphs[key in parent_edges], start, end)
+                    if level < 2:
+                        own_edges.add(key)
+
+            # Higher-layer placeholders keep the neighboring geometry intact while
+            # the search catalog lists each administrative code at its true tier.
+            if not useful_name(kind) or not code or not code.isascii() or not code.isdigit() or len(code) != 6:
+                continue
+            parents = " · ".join(parent for parent in (province, prefecture)
+                                 if useful_name(parent) and parent != name)
+            fitted = max(geometry, key=lambda poly: area(poly[0]))
+            all_bounds = bounds(itertools.chain.from_iterable(rings))
+            largest_bounds = bounds(fitted[0])
+            fit_bounds = largest_bounds if all_bounds[1] - all_bounds[0] > 2 * SCALE and (
+                all_bounds[1] - all_bounds[0] > 4 * (largest_bounds[1] - largest_bounds[0])
+                or all_bounds[3] - all_bounds[2] > 4 * (largest_bounds[3] - largest_bounds[2])
+            ) else all_bounds
+            outlines = [simple for ring in rings if len(simple := simplify(ring, FINE_TOLERANCE)) >= 4]
+            anchor, clearance = best_label_anchor(fitted, outlines, largest_bounds)
+            db.execute("INSERT INTO region VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)", (
+                code, level, name, kind, parents, (pinyin or "").strip(), (english or "").strip(),
+                *(value / SCALE for value in all_bounds),
+                *(value / SCALE for value in fit_bounds), *anchor, clearance, encode(outlines),
+            ))
+    print(f"{LEVELS[level]}: {sum(map(len, graphs)):,} vertices across both line classes", flush=True)
+
+    # Split at inherited edges before simplification so the heavier parent stroke can draw them once.
+    for inherited, graph in enumerate(graphs):
+        for path in chains(graph):
+            for detail, tolerance in enumerate(TOLERANCES[level]):
+                simplified = simplify(path, tolerance)
+                if len(simplified) < 2 or simplified[0] == simplified[-1] and len(simplified) < 4:
+                    continue
+                for line in chunks(simplified):
+                    db.execute("INSERT INTO stroke (level, detail, inherited, path) VALUES (?,?,?,?)",
+                               (level, detail, inherited, encode([line])))
+    print(db.execute("SELECT level, inherited, count(*) FROM stroke GROUP BY level, inherited").fetchall(),
+          flush=True)
+    db.commit()
+    return own_edges
+
+
+def build_fill_palette(db, source):
+    db.execute("""CREATE TABLE region_fill (
+        level INTEGER NOT NULL, code TEXT NOT NULL, color INTEGER NOT NULL,
+        fallback_outline BLOB, PRIMARY KEY (level, code)
+    ) WITHOUT ROWID""")
+    for level, name in enumerate(LEVELS):
+        known = {code for code, in db.execute("SELECT code FROM region WHERE level = ?", (level,))}
+        neighbors = defaultdict(set)
+        owners = defaultdict(set)
+        fallback = {}
+        with sqlite3.connect((source / f"{name}.gpkg").resolve().as_uri() + "?mode=ro", uri=True) as conn:
+            for code, _, _, _, _, _, _, blob in rows(conn, level):
+                rings = list(itertools.chain.from_iterable(polygons(blob)))
+                if not rings:
+                    continue
+                neighbors[code]
+                for vertex in set(itertools.chain.from_iterable(rings)):
+                    for other in owners[vertex] - {code}:
+                        neighbors[code].add(other)
+                        neighbors[other].add(code)
+                    owners[vertex].add(code)
+                if code not in known:
+                    outlines = [path for ring in rings if len(path := simplify(ring, FINE_TOLERANCE)) >= 4]
+                    fallback[code] = encode(outlines)
+        colors = {}
+        for code in sorted(neighbors, key=lambda code: (-len(neighbors[code]), code)):
+            used = {colors[other] for other in neighbors[code] if other in colors}
+            colors[code] = next(color for color in range(len(used) + 1) if color not in used)
+        db.executemany("INSERT INTO region_fill VALUES (?, ?, ?, ?)",
+                       [(level, code, color, fallback.get(code)) for code, color in sorted(colors.items())])
+        print(f"{name}: {len(colors)} fill areas, {1 + max(colors.values(), default=-1)} colors", flush=True)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("source", type=Path, help="Folder containing province.gpkg, prefecture.gpkg, county.gpkg")
+    parser.add_argument("output", type=Path)
+    args = parser.parse_args()
+    temporary = args.output.with_suffix(".tmp")
+    temporary.unlink(missing_ok=True)
+    with sqlite3.connect(temporary) as db:
+        db.executescript("""
+            PRAGMA user_version = 3;
+            CREATE TABLE region (
+                code TEXT PRIMARY KEY, level INTEGER NOT NULL, name TEXT NOT NULL, kind TEXT NOT NULL,
+                parents TEXT NOT NULL, pinyin TEXT NOT NULL, english TEXT NOT NULL,
+                west REAL NOT NULL, east REAL NOT NULL, south REAL NOT NULL, north REAL NOT NULL,
+                fit_west REAL NOT NULL, fit_east REAL NOT NULL, fit_south REAL NOT NULL, fit_north REAL NOT NULL,
+                label_x REAL NOT NULL, label_y REAL NOT NULL, label_clearance REAL NOT NULL, outline BLOB NOT NULL
+            ) WITHOUT ROWID;
+            CREATE INDEX region_level ON region(level);
+            CREATE TABLE stroke (
+                id INTEGER PRIMARY KEY, level INTEGER NOT NULL, detail INTEGER NOT NULL,
+                inherited INTEGER NOT NULL, path BLOB NOT NULL
+            );
+            CREATE INDEX stroke_layer ON stroke(level, detail);
+        """)
+        parent_edges = set()
+        for level, name in enumerate(LEVELS):
+            parent_edges = import_level(db, args.source / f"{name}.gpkg", level, parent_edges)
+        build_fill_palette(db, args.source)
+        assert db.execute("PRAGMA integrity_check").fetchone() == ("ok",)
+        db.execute("VACUUM")
+    temporary.replace(args.output)
+
+
+if __name__ == "__main__":
+    main()
