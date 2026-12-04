@@ -1,39 +1,23 @@
-# 界图 JieTu
+# 界图网页版
 
-界图是一款行政区划地图。缩放时可以从全国省级区划一路看到地市、区县和有图资覆盖的乡镇街道。上下级界线可同时显示，用颜色、粗细和线型区分，也可给区域着色，或仅查看屏幕中心所在的上级区划。
+浏览器版本沿用 iOS 1.8.2 的区划数据。手机使用底部可折叠面板，平板和桌面使用侧栏。
 
-地图支持按名称、拼音或区划代码查询，查看区划详情和下辖区域，并提供比例尺校准、两点直线测距、收藏及地图图片导出。各端的底图和部分功能随平台而异。界图的代码由 **OpenAI Codex 辅助完成**。
+比例尺随视野更新，点击后可用实体尺校准。点击地图右侧的尺子，用 A、B 两个点测量直线距离。地图设置里的预览可切换不同缩放层级，并实时反映线型、着色、地名和中心聚焦。
 
-## 下载与在线使用
+[在线使用界图](https://herobrinein.github.io/JieTu/) · [下载桌面启动包](https://github.com/herobrinein/JieTu/releases/tag/v1.0#web)
 
-[![下载 iOS 版](https://img.shields.io/badge/iOS-下载-1677ff?style=for-the-badge)](https://github.com/herobrinein/JieTu/releases/tag/v1.0#ios)
-[![下载 Android 版](https://img.shields.io/badge/Android-下载-198754?style=for-the-badge)](https://github.com/herobrinein/JieTu/releases/tag/v1.0#android)
-[![下载 Web 版](https://img.shields.io/badge/Web-下载-6f42c1?style=for-the-badge)](https://github.com/herobrinein/JieTu/releases/tag/v1.0#web)
+## 本地运行
 
-[**在线打开界图 · GitHub Pages**](https://herobrinein.github.io/JieTu/) · [查看全部发布资源](https://github.com/herobrinein/JieTu/releases)
+桌面分发包提供 Mac 通用版和 Windows x64、ARM64 双架构版。解压后双击 `JieTu Web.app` 或 `Start JieTu.cmd`，即可通过默认浏览器打开。打包脚本在 `launcher/package.sh`，可在装有 Go 1.26 与 Xcode 命令行工具的 Mac 上运行 `bash launcher/package.sh`。
 
-| 版本 | 当前发布 | 源码 |
-| --- | --- | --- |
-| iOS / iPadOS | 1.0，适用于 iOS 26 或 iPadOS 26 及以上。随包提供区划数据，底图由 MapKit 提供。IPA 需要自行签名。 | [ios 分支](https://github.com/herobrinein/JieTu/tree/ios) |
-| Android | 1.0，适用于 Android 8.0 及以上。APK 使用调试签名，内置离线底图与区划数据。 | [android 分支](https://github.com/herobrinein/JieTu/tree/android) |
-| Web | 1.0，可在线使用，也提供通过浏览器打开的 macOS 通用版和 Windows 启动包。 | [web 分支](https://github.com/herobrinein/JieTu/tree/web) |
+在此目录执行 `python3 -m http.server 4173 --directory dist`，打开 [本地界图](http://127.0.0.1:4173/)。`dist/` 可以部署到支持 HTTPS 的静态托管。浏览器定位需要安全来源和用户授权，设置、区划收藏和视角保存在当前浏览器。
 
-## 软件截图
+## 数据与底图
 
-<table>
-  <tr><th>iOS · 两点测距</th><th>Android · 地图选点</th></tr>
-  <tr>
-    <td><img src="docs/screenshots/ios.png" width="325" alt="界图 iOS 版在福州进行两点测距"></td>
-    <td><img src="docs/screenshots/android.png" width="325" alt="界图 Android 版的比例尺和地图选点"></td>
-  </tr>
-</table>
+区划索引、几何和聚焦数据按视野拆分加载。需要从原版重新生成时，使用 Python 3.10 或更新版本，按需安装 `pypinyin` 以补全拼音，把匹配快照的 iOS 数据放到同级 JieTu-ios 目录，然后在此目录执行
 
-**Web · 行政区划浏览**
+```sh
+python3 tools/export_data.py ../JieTu-ios/JieTu/Resources dist/data
+```
 
-![界图网页版的福州市地图与下辖区划面板](docs/screenshots/web.png)
-
-## 数据来源
-
-行政区划使用 CTAmap、OpenStreetMap 和台湾地区地方区划开放数据，各项目 README 有快照、处理方式及署名。地图上的覆盖和精度受各处图资影响。
-
-[iOS 数据说明](https://github.com/herobrinein/JieTu/blob/ios/README.md#边界数据) · [Android 数据说明](https://github.com/herobrinein/JieTu/blob/android/README.md#地图数据) · [Web 数据说明](https://github.com/herobrinein/JieTu/blob/web/README.md#数据与底图)
+区划数据来自 [CTAmap](https://doi.org/10.5281/zenodo.22179207)、[OpenStreetMap](https://www.openstreetmap.org/copyright) 和 [台湾地区地方区划开放数据](https://data.gov.tw/dataset/7442)。标准、简洁和深色使用 [OpenFreeMap 矢量底图](https://openfreemap.org/quick_start/)，原生瓦片最高 14 级。矢量渲染不可用或初始加载失败时，自动切换到 [OpenStreetMap 栅格底图](https://operations.osmfoundation.org/policies/tiles/)。卫星底图使用 [Esri](https://www.esri.com/en-us/legal/terms/data-attributions)。网页底图、定位和测距使用 WGS84。百科从区划详情打开，由所选外部网站显示。
