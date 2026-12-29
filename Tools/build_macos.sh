@@ -15,11 +15,16 @@ trap 'rm -rf "$scratch"' EXIT
 xcodebuild -project "$project_dir/JieTu.xcodeproj" -scheme JieTu -configuration Release \
   -destination 'generic/platform=macOS,variant=Mac Catalyst' \
   -derivedDataPath "$scratch/DerivedData" ONLY_ACTIVE_ARCH=NO ARCHS='arm64 x86_64' \
+  DEPLOYMENT_POSTPROCESSING=YES DEPLOYMENT_LOCATION=NO STRIP_INSTALLED_PRODUCT=YES STRIP_STYLE=all \
   CODE_SIGN_IDENTITY=- CODE_SIGN_INJECT_BASE_ENTITLEMENTS=NO DEVELOPMENT_TEAM= build
 
 app="$scratch/DerivedData/Build/Products/Release-maccatalyst/JieTu.app"
 lipo "$app/Contents/MacOS/JieTu" -verify_arch arm64 x86_64
 codesign --verify --deep --strict "$app"
+if LC_ALL=C grep -aFq -e "$project_dir/" -e "$scratch/" "$app/Contents/MacOS/JieTu"; then
+  echo "Release executable contains a local build path." >&2
+  exit 1
+fi
 id="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$app/Contents/Info.plist")"
 if [[ "$id" != "maccatalyst.org.jietu.boundarymap" ]]; then
   echo "Unexpected application identifier: $id" >&2
