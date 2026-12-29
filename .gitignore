@@ -4,3 +4,6 @@
 /JieTu/Resources/Townships.sqlite
 /JieTu/Resources/PlaceLabels.json
 __pycache__/
+/*.dmg
+/*.ipa
+.DS_Store

@@ -2,8 +2,11 @@
 set -euo pipefail
 
 project_dir="$(cd "$(dirname "$0")/.." && pwd)"
+if [[ ! -e "$project_dir/JieTu/Resources/Boundaries.sqlite" ]]; then
+  python3 "$project_dir/Tools/restore_map_data.py"
+fi
 python3 "$project_dir/Tools/restore_map_data.py" --check
-output="${1:-$project_dir/JieTu-macOS.dmg}"
+output="${1:-$project_dir/JieTu-1.0-macOS-Universal.dmg}"
 output_dir="$(cd "$(dirname "$output")" && pwd)"
 output="$output_dir/$(basename "$output")"
 scratch="$(mktemp -d "${TMPDIR:-/tmp}/jietu-mac.XXXXXXXX")"
@@ -17,6 +20,14 @@ xcodebuild -project "$project_dir/JieTu.xcodeproj" -scheme JieTu -configuration 
 app="$scratch/DerivedData/Build/Products/Release-maccatalyst/JieTu.app"
 lipo "$app/Contents/MacOS/JieTu" -verify_arch arm64 x86_64
 codesign --verify --deep --strict "$app"
+id="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$app/Contents/Info.plist")"
+if [[ "$id" != "maccatalyst.org.jietu.boundarymap" ]]; then
+  echo "Unexpected application identifier: $id" >&2
+  exit 1
+fi
+for item in Boundaries.sqlite HongKongMacau.sqlite TaiwanLocal.sqlite Townships.sqlite PlaceLabels.json; do
+  cmp "$project_dir/JieTu/Resources/$item" "$app/Contents/Resources/$item"
+done
 
 mkdir "$scratch/volume"
 ditto "$app" "$scratch/volume/界图.app"
