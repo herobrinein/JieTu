@@ -10,6 +10,7 @@
 
 [![下载 iOS 版](https://img.shields.io/badge/iOS-下载-1677ff?style=for-the-badge)](https://github.com/herobrinein/JieTu/releases/tag/v1.0#ios)
 [![下载 Android 版](https://img.shields.io/badge/Android-下载-198754?style=for-the-badge)](https://github.com/herobrinein/JieTu/releases/tag/v1.0#android)
+[![下载 Mac 原生版](https://img.shields.io/badge/macOS-原生版-2b4661?style=for-the-badge)](https://github.com/herobrinein/JieTu/releases/tag/v1.0#macos)
 [![下载 Web 版](https://img.shields.io/badge/Web-下载-6f42c1?style=for-the-badge)](https://github.com/herobrinein/JieTu/releases/tag/v1.0#web)
 
 [**在线打开界图 · GitHub Pages**](https://herobrinein.github.io/JieTu/) · [查看全部发布资源](https://github.com/herobrinein/JieTu/releases)
@@ -18,7 +19,12 @@
 | --- | --- | --- |
 | iOS / iPadOS | 适用于 iOS 26、iPadOS 26 及以上，使用 Apple MapKit 底图和系统定位蓝点。区划数据随应用打包，底图完整加载需要联网。点选的位置可在 Apple 地图打开。发布的 IPA 需自行签名。 | [ios 分支](https://github.com/herobrinein/JieTu/tree/ios) |
 | Android | 适用于 Android 8.0 及以上，使用 MapLibre Native。全国概览底图和区划可离线浏览，福州及福清周边有街道详图，三沙及邻近海域有岛礁底图。点选的位置可以交给已安装的地图应用打开。发布的 APK 使用调试签名。 | [android 分支](https://github.com/herobrinein/JieTu/tree/android) |
+| macOS 原生版 | 支持 macOS 26 及以上的 Apple 芯片和 Intel Mac。使用 Mac Catalyst、Apple 地图和本地行政区划数据。支持右键查区划、⌘F 搜索及快捷键缩放。DMG 使用本地临时签名，未经 Apple 公证。 | [macos 分支](https://github.com/herobrinein/JieTu/tree/macos) |
 | Web | 浏览器直接打开，手机使用可折叠面板，平板和桌面使用侧栏。也提供 macOS 通用版与 Windows x64 / ARM64 启动包，解压后通过默认浏览器运行。在线底图和百科需要联网。 | [web 分支](https://github.com/herobrinein/JieTu/tree/web) |
+
+### 在 Mac 上选择版本
+
+[原生版 DMG](https://github.com/herobrinein/JieTu/releases/download/v1.0/JieTu-1.0-macOS-Universal.dmg) 使用 Apple 地图。早期 1.8.2 开发版的构建号为 18，此次统一版为 1.0，构建号 22。macOS 12 至 15 或希望在浏览器中使用时，可以选 [Mac 网页启动包](https://github.com/herobrinein/JieTu/releases/download/v1.0/JieTu-Web-1.0-macOS-Universal.zip)。
 
 ## 1.0 地图更新
 
