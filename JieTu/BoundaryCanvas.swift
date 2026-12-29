@@ -161,6 +161,7 @@ final class BoundaryCanvas: UIView {
             metalLayer.opacity = 0
         }
         CATransaction.commit()
+        alpha = BoundaryOverview(transform: frame.transform, size: frame.size, plan: frame.plan).opacity
         presentedFrame = frame
         if visibleLineLevels != nearby {
             visibleLineLevels = nearby

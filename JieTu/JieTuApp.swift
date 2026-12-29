@@ -63,6 +63,21 @@ private struct MapScreen: View {
     @State private var accessibilityPreview = false
     @StateObject private var model = MapModel()
     @State private var request: MapRequest?
+    @State private var mapFrame: CGRect = .zero
+    @State private var headerFrame: CGRect = .zero
+    @State private var footerFrame: CGRect = .zero
+    @State private var accessoryFrame: CGRect = .zero
+
+    // Read the actual glass controls: their sizes change with Dynamic Type,
+    // measurement, the selection card and the Catalyst window size.
+    private var controlFrames: [CGRect] {
+        var frames = [footerFrame, accessoryFrame].filter { !$0.isEmpty }.map {
+            $0.offsetBy(dx: -mapFrame.minX, dy: -mapFrame.minY).insetBy(dx: -6, dy: -6)
+        }
+        let top = headerFrame.maxY - mapFrame.minY + 5
+        if top > 0 { frames.append(CGRect(x: 0, y: 0, width: mapFrame.width, height: top)) }
+        return frames
+    }
     private var selection: AdministrativeRegion? { model.regionDetails?.region }
     @State private var sheet: Sheet?
     @State private var encyclopediaRegion: AdministrativeRegion?
@@ -212,23 +227,25 @@ private struct MapScreen: View {
                                                    nameDensity: preferences.nameDensity, lowerStyle: preferences.lowerStyle,
                                                    highContrast: preferences.highContrast, focus: focusedRegion,
                                                    showsTownships: preferences.showsTownships,
-                                                   limitsToCenterParent: preferences.limitsToCenterParent),
+                                                   limitsToCenterParent: preferences.limitsToCenterParent,
+                                                   controls: controlFrames),
                         request: request, model: model)
+                .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { mapFrame = $0 }
                 .ignoresSafeArea(.container)
             VStack(spacing: 0) {
                 header
+                    .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { headerFrame = $0 }
                 Spacer()
                 HStack(alignment: .bottom, spacing: 10) {
                     footer
                     Spacer(minLength: 0)
-#if targetEnvironment(macCatalyst)
                     VStack(alignment: .trailing, spacing: 8) {
                         mapNameControl
+#if targetEnvironment(macCatalyst)
                         desktopZoomButtons
-                    }
-#else
-                    mapNameControl
 #endif
+                    }
+                    .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { accessoryFrame = $0 }
                 }
             }
             .padding(.horizontal, 16)
@@ -601,6 +618,7 @@ private struct MapScreen: View {
             }
             mapLegend
         }
+        .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { footerFrame = $0 }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
@@ -627,8 +645,6 @@ private struct MapScreen: View {
                         legendRow(layer.key.level, style: layer.omitsInheritedLines ? preferences.lowerStyle : nil,
                                   automatic: preferences.activeLayer == .automatic && displayedLevels.contains(layer.key.level))
                     }
-                    if model.centerRanks & 1 != 0 { Text("◎  省级行政中心").font(.caption) }
-                    if model.centerRanks & 2 != 0 { Text("○  地级行政中心").font(.caption) }
                     ForEach(sources, id: \.self) { attribution in
                         Text(attribution).font(.caption2).foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
@@ -636,6 +652,15 @@ private struct MapScreen: View {
                 }
                 .accessibilityElement(children: .combine)
                 .accessibilityIdentifier("visible-boundary-level")
+            }
+            if model.centerRanks != 0 {
+                VStack(alignment: .leading, spacing: 3) {
+                    if model.centerRanks & 1 != 0 { Text("◎  省级行政中心") }
+                    if model.centerRanks & 2 != 0 { Text("○  地级行政中心") }
+                }
+                .font(.caption)
+                .accessibilityElement(children: .combine)
+                .accessibilityIdentifier("administrative-center-ranks")
             }
             MapRulerRow(ruler: model.ruler) { sheet = .ruler }
         }

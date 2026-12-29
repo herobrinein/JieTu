@@ -177,6 +177,7 @@ struct BoundaryMapOptions: Equatable {
     let focus: AdministrativeRegion?
     let showsTownships: Bool
     let limitsToCenterParent: Bool
+    var controls: [CGRect] = []
 
     static let defaultFillOpacity = 0.24
     static let standard = Self(mode: .automatic, showsParent: true, showsNames: false,
@@ -396,6 +397,7 @@ struct BoundaryMap: UIViewRepresentable {
         private weak var canvas: BoundaryCanvas?
         private weak var nameSurface: UIView?
         private weak var offshore: OffshoreLabels?
+        private var fillLimit: CGFloat = 1
         private let model: MapModel
         private let database = BoundaryDatabase.shared
         private let location = CLLocationManager()
@@ -580,10 +582,6 @@ struct BoundaryMap: UIViewRepresentable {
                 styleRefresh = Task { @MainActor [weak self] in
                     guard !Task.isCancelled else { return }
                     guard let self else { return }
-                    if let overlay = self.visibleFill, let renderer = self.map?.renderer(for: overlay),
-                       renderer.alpha != self.options.fillOpacity {
-                        renderer.alpha = self.options.fillOpacity
-                    }
                     self.updateFocus()
                     self.refreshCamera()
                 }
@@ -761,9 +759,11 @@ struct BoundaryMap: UIViewRepresentable {
                 shouldCenterOnFix = false
                 map.setUserTrackingMode(.none, animated: false)
                 let marginTop = min(map.safeAreaInsets.top + 70, map.bounds.height * 0.20)
-                let marginBottom = min(map.safeAreaInsets.bottom + 138, map.bounds.height * 0.34)
-                let wholeArea = region.level == .province || ["460300", "460302", "460303"].contains(region.id)
-                let bounds = (wholeArea ? region.geometryBounds : region.bounds).mapRect
+                let islandView = ["460000", "460300", "710000"].contains(region.id) && map.bounds.height > map.bounds.width
+                let marginBottom = islandView
+                    ? min(map.safeAreaInsets.bottom + 250, map.bounds.height * 0.49)
+                    : min(map.safeAreaInsets.bottom + 138, map.bounds.height * 0.34)
+                let bounds = BoundaryZoom.searchExtent(for: region)
                 map.setVisibleMapRect(options.datum.displayRect(for: bounds),
                                       edgePadding: UIEdgeInsets(top: marginTop, left: 32,
                                                                 bottom: marginBottom, right: 32),
@@ -802,12 +802,14 @@ struct BoundaryMap: UIViewRepresentable {
 
         @objc private func lookupAtPress(_ gesture: UILongPressGestureRecognizer) {
             guard gesture.state == .began, let map else { return }
+            guard offshore?.inset?.contains(gesture.location(in: map)) != true else { return }
             lookup(at: map.convert(gesture.location(in: map), toCoordinateFrom: map))
         }
 
 #if targetEnvironment(macCatalyst)
         @objc private func lookupAtSecondaryClick(_ gesture: UITapGestureRecognizer) {
             guard gesture.state == .ended, let map else { return }
+            guard offshore?.inset?.contains(gesture.location(in: map)) != true else { return }
             lookup(at: map.convert(gesture.location(in: map), toCoordinateFrom: map))
         }
 #endif
@@ -836,6 +838,7 @@ struct BoundaryMap: UIViewRepresentable {
         @objc private func didTapMap(_ gesture: UITapGestureRecognizer) {
             guard gesture.state == .ended, options.isActive, let map else { return }
             let point = gesture.location(in: map)
+            guard offshore?.inset?.contains(point) != true else { return }
             let coordinate = map.convert(point, toCoordinateFrom: map)
             if model.measurement != nil {
                 addMeasurementPoint(coordinate, on: map)
@@ -850,7 +853,7 @@ struct BoundaryMap: UIViewRepresentable {
             model.selectedMapPin = pin
             map.addAnnotation(pin)
             shouldCenterOnFix = false
-            if previous == nil { refreshCamera() }
+            refreshCamera()
         }
 
         private func clearMapPoint(on map: MKMapView) {
@@ -884,6 +887,7 @@ struct BoundaryMap: UIViewRepresentable {
             shouldCenterOnFix = false
             measurement.points.append(source)
             setMeasurement(measurement, on: map)
+            refreshCamera()
             return true
         }
 
@@ -1044,7 +1048,7 @@ struct BoundaryMap: UIViewRepresentable {
             }
             if let fill = overlay as? RegionFillOverlay {
                 let renderer = RegionFillRenderer(overlay: overlay)
-                renderer.alpha = fill.isFocus ? 0.34 : options.fillOpacity
+                renderer.alpha = min(fillLimit, fill.isFocus ? 0.34 : options.fillOpacity)
                 return renderer
             }
             return MKOverlayRenderer(overlay: overlay)
@@ -1061,6 +1065,7 @@ struct BoundaryMap: UIViewRepresentable {
             let datum = exportOptions.datum
             let span = max(rect.width, rect.height) * MKMetersPerMapPointAtLatitude(map.centerCoordinate.latitude)
             let levels = displayedLevels
+            let hainan = model.regionDetails?.region?.id == "460000" || options.focus?.id == "460000"
             let junction = model.activeJunction
             let tile = levels.contains(.township) ? activeTownshipTile : nil
             let scope = filtersByCenter ? model.centerScope : nil
@@ -1147,7 +1152,7 @@ struct BoundaryMap: UIViewRepresentable {
                         rulerWidth: self.model.ruler.width,
                         size: exportSize, datum: datum, plan: plan, fills: fills,
                         fillOpacity: focus == nil && junction == nil ? exportOptions.fillOpacity : 0.34, labels: labels,
-                        selection: selection, attribution: attribution)
+                        selection: selection, attribution: attribution, showContext: !levels.isEmpty, hainan: hainan)
                 } catch is CancellationError {
                     return
                 } catch {
@@ -1533,8 +1538,15 @@ struct BoundaryMap: UIViewRepresentable {
             updateFill(in: map, levels: canFill && (!filtersByCenter || scope != nil) ? levels : [],
                        townshipTile: tile, scope: scope)
             let projection = levels.isEmpty ? nil : BoundaryCameraProjection(map: map, viewport: viewport, datum: options.datum)
-            offshore?.update(projection: projection, ruler: model.ruler, excluded: locationBadge(on: map),
-                             enabled: !plan.layers.isEmpty && scope == nil && model.measurement == nil && model.activeJunction == nil)
+            if let projection {
+                fillLimit = BoundaryOverview(transform: projection.transform, size: map.bounds.size, plan: plan).fillLimit
+                for overlay in [visibleFill, focusOverlay, junctionOverlay].compactMap({ $0 }) {
+                    let alpha = min(fillLimit, overlay.isFocus ? 0.34 : options.fillOpacity)
+                    if let renderer = map.renderer(for: overlay), renderer.alpha != alpha { renderer.alpha = alpha }
+                }
+            }
+            offshore?.update(projection: projection, ruler: model.ruler, excluded: labelExclusions(on: map),
+                             province: model.regionDetails?.region?.id == "460000" || options.focus?.id == "460000")
             let ranks = offshore?.centerRanks ?? 0
             if model.centerRanks != ranks { model.centerRanks = ranks }
             let boundaryViewport = options.datum == .wgs84 ? viewport : (projection?.sourceRect(for: map.bounds) ?? viewport)
@@ -1553,6 +1565,20 @@ struct BoundaryMap: UIViewRepresentable {
             let center = view.convert(CGPoint(x: view.bounds.midX, y: view.bounds.midY), to: map)
             guard map.bounds.contains(center) else { return nil }
             return CGRect(x: center.x - 12, y: center.y - 12, width: 24, height: 24)
+        }
+
+        private func labelExclusions(on map: MKMapView) -> [CGRect] {
+            var frames = options.controls
+            let bottom = map.safeAreaInsets.bottom + 27
+            frames.append(CGRect(x: 0, y: map.bounds.height - bottom, width: map.bounds.width, height: bottom))
+            if let pin = locationBadge(on: map) { frames.append(pin.insetBy(dx: -5, dy: -5)) }
+            var pins = measurementPins.map(\.coordinate)
+            if let selection = model.selectedMapPin { pins.append(selection.coordinate) }
+            for pin in pins {
+                let p = map.convert(pin, toPointTo: map)
+                frames.append(CGRect(x: p.x - 21, y: p.y - 52, width: 42, height: 57))
+            }
+            return frames
         }
 
         private func updateBoundaryCanvas(on map: MKMapView, viewport: MKMapRect,
@@ -1710,7 +1736,7 @@ struct BoundaryMap: UIViewRepresentable {
             let time = CACurrentMediaTime()
             let elapsed = min(1.0 / 30, time - (lastNameFrame ?? time - 1.0 / 60))
             let reduceMotion = UIAccessibility.isReduceMotionEnabled
-            var occupied: [CGRect] = []
+            var occupied = offshore?.occupied ?? []
             if let badge = locationBadge(on: map) { occupied.append(badge.insetBy(dx: -6, dy: -5)) }
             var needsFrame = false
             presentedNames.removeAll { name in

@@ -104,6 +104,28 @@ enum LowerBoundaryStyle: String, CaseIterable, Sendable {
     var dashLength: CGFloat { self == .dots ? 0.75 : 4.5 }
 }
 
+/// Scale the *composited* overlay, so the many short segments in an island
+/// group cannot accumulate to an opaque blot. Use the projected country fit
+/// as well as point density for phone, tablet and resizable desktop windows.
+struct BoundaryOverview {
+    let widthFactor: CGFloat
+    let opacity: CGFloat
+    let fillLimit: CGFloat
+
+    init(transform: CGAffineTransform, size: CGSize, plan: BoundaryRenderPlan) {
+        let extent = BoundaryZoom.nationalExtent
+        let scale = hypot(transform.a, transform.b)
+        let fit = max(extent.width / max(1, size.width), extent.height / max(1, size.height)) * scale
+        let density = MKMetersPerMapPointAtLatitude(34) / max(0.0000001, scale)
+        let t = min(1, max(0, (2.5 - fit) / 1.3, (density - 2_000) / 5_000))
+        let broad = t * t * (3 - 2 * t)
+        let detailed = plan.layers.contains { $0.key.level != .province }
+        widthFactor = 1 - broad * (detailed ? 0.77 : 0.71)
+        opacity = 1 - broad * (plan.highContrast ? 0.32 : (detailed ? 0.55 : 0.46))
+        fillLimit = 1 - broad * 0.83
+    }
+}
+
 struct BoundaryRenderPlan: Equatable, Sendable {
     struct Layer: Equatable, Sendable {
         let key: BoundaryDrawingKey
