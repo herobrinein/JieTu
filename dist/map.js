@@ -1,5 +1,5 @@
-import {LEVELS, PARENT, FILL, colorFor, boundaryStroke, overlaps, contains, area, intersection, inPolygon} from './data.js?v=20261229.1';
-import {distanceBetween, measureLine} from './distance.js?v=20261229.1';
+import {LEVELS, PARENT, FILL, colorFor, boundaryStroke, overlaps, contains, area, intersection, inPolygon} from './data.js?v=20261229.2';
+import {distanceBetween, measureLine} from './distance.js?v=20261229.2';
 
 const NATIONAL = [[3.3,73.0],[54.1,135.5]];
 const REGIONS = [
@@ -210,7 +210,7 @@ export class Atlas {
     };
     this.vectorTimer=setTimeout(fallback,12000);
     try {
-      const {createCanvasBasemap}=await import('./canvas-basemap.js?v=20261229.1');
+      const {createCanvasBasemap}=await import('./canvas-basemap.js?v=20261229.2');
       if(!active()) return;
       const layer=await createCanvasBasemap({style,attribution:vectorCredit});
       if(!active()) return;
