@@ -12,12 +12,17 @@ trap 'rm -rf "$build_dir"' EXIT
 xcodebuild -project "$project_dir/JieTu.xcodeproj" -scheme JieTu \
   -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' \
   -derivedDataPath "$build_dir/DerivedData" \
+  DEPLOYMENT_POSTPROCESSING=YES DEPLOYMENT_LOCATION=NO STRIP_INSTALLED_PRODUCT=YES STRIP_STYLE=all \
   CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY= build
 
 app="$build_dir/DerivedData/Build/Products/Release-iphoneos/JieTu.app"
 /usr/bin/codesign --remove-signature "$app/JieTu" 2>/dev/null || true
 if /usr/bin/codesign -d "$app" 2>/dev/null; then
   echo "Unexpected code signature in the build." >&2
+  exit 1
+fi
+if LC_ALL=C grep -aFq -e "$project_dir/" -e "$build_dir/" "$app/JieTu"; then
+  echo "Release executable contains a local build path." >&2
   exit 1
 fi
 mkdir "$build_dir/Payload"
