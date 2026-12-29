@@ -24,9 +24,11 @@
 
 ### 在 Mac 上选择版本
 
-[原生版 DMG](https://github.com/herobrinein/JieTu/releases/download/v1.0/JieTu-1.0-macOS-Universal.dmg) 使用 Apple 地图。早期 1.8.2 开发版的构建号为 18，此次统一版为 1.0，构建号 22。macOS 12 至 15 或希望在浏览器中使用时，可以选 [Mac 网页启动包](https://github.com/herobrinein/JieTu/releases/download/v1.0/JieTu-Web-1.0-macOS-Universal.zip)。
+[原生版 DMG](https://github.com/herobrinein/JieTu/releases/download/v1.0/JieTu-1.0-macOS-Universal.dmg) 使用 Apple 地图。早期 1.8.2 开发版的构建号为 18，此次统一版为 1.0，构建号 23。macOS 12 至 15 或希望在浏览器中使用时，可以选 [Mac 网页启动包](https://github.com/herobrinein/JieTu/releases/download/v1.0/JieTu-Web-1.0-macOS-Universal.zip)。
 
 ## 1.0 地图更新
+
+- **省界两侧的颜色更贴合。** 省、地市和区县的填色与点选共用精细描边上的顶点，减少两侧各自简化造成的重叠和缝隙。
 
 - 打开全国、海南省或三沙市时，地图会为离散岛礁留出取景空间。台湾省视图也会将钓鱼岛、赤尾屿等纳入范围。继续放大时，地方区划与岛屿外缘使用同一组数据。
 - 香港和澳门的行政区域外界与地方分区分别绘制。澳门堂区和填海区的陆地范围不能代替整个特别行政区的范围。深圳、珠海相邻区划和街道共用交界点。
