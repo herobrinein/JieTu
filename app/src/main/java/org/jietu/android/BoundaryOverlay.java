@@ -51,22 +51,18 @@ final class BoundaryOverlay {
     private boolean overviewVisible;
     private static final String[][] BASE_KINDS = {{"neighbourhood", "macrohood"}, {"locality"}};
 
-    private record Island(String name, double lon, double lat, int min, int max, int side, int rank, boolean northwest) {}
-    private final List<Island> islands = new ArrayList<>();
+    record Island(String name, double lon, double lat, int min, int max, int side, int rank, boolean northwest) {}
+    private final List<Island> islands;
     private final GeoJsonSource offshore = new GeoJsonSource("offshore-labels");
-    // The first two flags control label layout, not island visibility.
-    private static final int SITE_BITS = 2;
+    // The first three flags control label layout, not island visibility.
+    private static final int SITE_BITS = 3;
     private BitSet previousSubset;
     private final BitSet nextSubset = new BitSet();
-    private boolean hideOffshore;
-    private double metersPerPoint, calibratedMeters;
+    private boolean noBoundaries;
+    private Set<String> regionNames = java.util.Collections.emptySet();
 
-    BoundaryOverlay(Style style, Drawable mapPin, String placeLabels) {
-        this.style = style;
-        // Above the basemap but below all JieTu layers, including the location dot.
-        style.addLayer(overview.withProperties(visibility(NONE), backgroundColor(0xffedf4fc)));
-        style.addSource(edges);
-        style.addSource(offshore);
+    static List<Island> readSites(String placeLabels) {
+        var islands = new ArrayList<Island>();
         try {
             var records = new org.json.JSONArray(placeLabels);
             for (int i = 0; i < records.length(); i++) {
@@ -78,6 +74,16 @@ final class BoundaryOverlay {
         } catch (org.json.JSONException error) {
             throw new IllegalArgumentException("Invalid bundled place names", error);
         }
+        return islands;
+    }
+
+    BoundaryOverlay(Style style, Drawable mapPin, List<Island> islands) {
+        this.islands = islands;
+        this.style = style;
+        // Above the basemap but below all JieTu layers, including the location dot.
+        style.addLayer(overview.withProperties(visibility(NONE), backgroundColor(0xffedf4fc)));
+        style.addSource(edges);
+        style.addSource(offshore);
         style.addSource(areas);
         style.addSource(names);
         style.addSource(selection);
@@ -87,10 +93,7 @@ final class BoundaryOverlay {
         style.addSource(location);
         style.addSource(mapPoint);
 
-        Expression.Stop[] palette = new Expression.Stop[FILLS.length];
-        for (int i = 0; i < palette.length; i++) palette[i] = stop(i, color(FILLS[i]));
-        style.addLayer(new FillLayer("area-color", areas.getId())
-            .withProperties(fillColor(match(get("color"), color(FILLS[0]), palette)), fillOpacity(0f)));
+        style.addLayer(new FillLayer("area-color", areas.getId()).withProperties(fillOpacity(0f)));
         style.addLayer(new FillLayer("selection-fill", selection.getId())
             .withProperties(fillColor(GOLD), fillOpacity(.24f)));
         style.addLayer(new FillLayer("focus-fill", focused.getId())
@@ -106,33 +109,38 @@ final class BoundaryOverlay {
                 .withProperties(lineCap(LINE_CAP_ROUND), lineJoin(LINE_JOIN_ROUND)));
         }
         style.addLayer(new LineLayer("selection-edge", selection.getId())
-            .withProperties(lineColor(GOLD), lineWidth(2.8f)));
+            .withProperties(lineColor(GOLD), lineWidth(zoomWidth(2.8f))));
         style.addLayer(new FillLayer("junction-areas", shared.getId())
             .withFilter(eq(geometryType(), literal("Polygon")))
             .withProperties(fillColor(switchCase(eq(get("side"), literal(1)), color(0xffeb902a), color(0xff31a7b4))),
                 fillOpacity(.42f)));
         style.addLayer(new LineLayer("junction-edge", shared.getId())
             .withFilter(eq(geometryType(), literal("LineString")))
-            .withProperties(lineColor(0xfff54c00), lineWidth(5f), lineCap(LINE_CAP_ROUND)));
+            .withProperties(lineColor(0xfff54c00), lineWidth(zoomWidth(5f)), lineCap(LINE_CAP_ROUND)));
 
+        // Preserve individual rings around closely spaced northeastern centers.
         style.addLayer(new CircleLayer("center-rings", offshore.getId())
             .withFilter(gt(get("rank"),literal(0)))
-            .withProperties(circleColor(Color.WHITE), circleStrokeColor(0xff143c60), circleStrokeWidth(1.25f),
-                circleRadius(switchCase(eq(get("rank"),literal(1)),literal(3.8f),literal(2.6f)))));
+            .withProperties(circleColor(Color.WHITE), circleStrokeColor(0xff143c60), circleStrokeWidth(centerSize(1.25f)),
+                circleSortKey(subtract(literal(3), get("rank"))),
+                circleRadius(interpolate(linear(), zoom(),
+                    stop(4.6f, switchCase(eq(get("rank"),literal(1)),literal(1.7f),literal(1.1f))),
+                    stop(6.2f, switchCase(eq(get("rank"),literal(1)),literal(3.8f),literal(2.6f)))))));
         style.addLayer(new CircleLayer("center-core", offshore.getId())
             .withFilter(eq(get("rank"),literal(1)))
-            .withProperties(circleRadius(1.8f), circleColor(0xff143c60)));
-        style.addLayer(new SymbolLayer("offshore-names", offshore.getId())
-            .withProperties(textField(get("name")), textFont(new String[]{"Noto Sans Medium"}),
-                textSize(11f), textColor(0xff143c60), textHaloColor(Color.WHITE), textHaloWidth(1.5f),
-                textAnchor(get("anchor")), textRadialOffset(.9f), textMaxWidth(18f), textPadding(1f)));
+            .withProperties(circleRadius(centerSize(1.8f)), circleColor(0xff143c60)));
         style.addLayer(new SymbolLayer("area-names", names.getId())
             .withProperties(textField(get("name")), textFont(new String[]{"Noto Sans Medium"}),
                 textSize(13f), textHaloWidth(1.6f), textPadding(3f)));
         style.addLayer(new SymbolLayer("junction-names", shared.getId())
             .withFilter(eq(geometryType(), literal("Point")))
             .withProperties(textField(get("name")), textFont(new String[]{"Noto Sans Medium"}), textSize(13f),
-                textColor(0xff143936), textHaloColor(Color.WHITE), textHaloWidth(2f), textAllowOverlap(true)));
+                textColor(0xff143936), textHaloColor(Color.WHITE), textHaloWidth(2f)));
+        // Give the reference names first placement over ordinary administrative labels.
+        style.addLayer(new SymbolLayer("offshore-names", offshore.getId())
+            .withProperties(textField(get("name")), textFont(new String[]{"Noto Sans Medium"}),
+                textSize(interpolate(linear(), zoom(), stop(1, 9.5f), stop(2.3f, 11f))), textColor(0xff143c60), textHaloColor(Color.WHITE), textHaloWidth(1.5f),
+                textAnchor(get("anchor")), textRadialOffset(get("offset")), textMaxWidth(18f), textPadding(.5f)));
 
         style.addLayer(new LineLayer("distance-line", measurement.getId())
             .withFilter(eq(geometryType(), literal("LineString")))
@@ -161,26 +169,30 @@ final class BoundaryOverlay {
         edges.setGeoJson(frame.lines());
         areas.setGeoJson(frame.regions());
         names.setGeoJson(frame.names());
+        noBoundaries = frame.levels().isEmpty();
         applyAppearance(options);
-        deduplicateNames(frame.labelNames());
-        hideOffshore = frame.levels().isEmpty() || frame.focusParent() != null;
-        updateIslandLabels(metersPerPoint, calibratedMeters);
+        regionNames = frame.labelNames();
+        deduplicateNames();
     }
 
     // Name anchors are never exposed to the point picker or distance tool.
-    void updateIslandLabels(double scale, double rulerDistance) {
-        metersPerPoint = scale;
-        calibratedMeters = rulerDistance;
+    void updateIslandLabels(double scale, double rulerDistance, boolean taiwanOverview, boolean countryOverview) {
         nextSubset.clear();
         nextSubset.set(0, rulerDistance < 40_000);
         nextSubset.set(1, scale > 2300);
-        if (!hideOffshore && scale > 0) {
+        nextSubset.set(2, countryOverview);
+        if (scale > 0) {
             for (int i = 0; i < islands.size(); i++) {
                 Island point = islands.get(i);
-                if (scale >= point.min && scale <= point.max) nextSubset.set(SITE_BITS + i);
+                if (scale >= point.min && (scale <= point.max || taiwanOverview && point.rank != 0
+                        || countryOverview && point.max == 30_000)) nextSubset.set(SITE_BITS + i);
             }
         }
         if (nextSubset.equals(previousSubset)) return;
+        // The eight national labels use staggered anchors. Collision filtering
+        // can otherwise remove Dongsha entirely in short landscape windows.
+        if (previousSubset == null || previousSubset.get(2) != countryOverview)
+            style.getLayer("offshore-names").setProperties(textAllowOverlap(countryOverview));
         previousSubset = (BitSet) nextSubset.clone();
         List<Feature> names = new ArrayList<>();
         for (int i = 0; i < islands.size(); i++) {
@@ -193,7 +205,7 @@ final class BoundaryOverlay {
             String anchor = site.side > 0 ? "left" : "right";
             if (scale > 2300) {
                 anchor = switch (site.name) {
-                    case "赤尾屿", "中沙群岛" -> "bottom-left";
+                    case "赤尾屿" -> "bottom-left";
                     case "钓鱼岛", "黄岩岛" -> "top-left";
                     default -> anchor;
                 };
@@ -208,14 +220,16 @@ final class BoundaryOverlay {
             }
             if (site.northwest) anchor = "bottom-right";
             mark.addStringProperty("anchor",anchor);
+            mark.addNumberProperty("offset", scale > 2300 && site.name.equals("黄岩岛") ? 1.4 : .9);
             names.add(mark);
         }
         offshore.setGeoJson(FeatureCollection.fromFeatures(names));
+        deduplicateNames();
     }
 
     int centerRanks(LatLngBounds visible) {
         int result = 0;
-        if (hideOffshore || previousSubset == null) return result;
+        if (previousSubset == null) return result;
         for (int i = 0; i < islands.size(); i++) {
             Island point = islands.get(i);
             if (point.rank != 0 && previousSubset.get(SITE_BITS + i)
@@ -232,6 +246,16 @@ final class BoundaryOverlay {
         overview.setProperties(visibility(visible ? VISIBLE : NONE));
     }
 
+    // MapLibre evaluates widths on each zoom frame without reloading geometry.
+    private static Expression centerSize(float width) {
+        return interpolate(linear(), zoom(), stop(4.6f, width * .48f), stop(6.2f, width));
+    }
+
+    private static Expression zoomWidth(float width) {
+        return interpolate(linear(), zoom(), stop(2, width * .27f), stop(4, width * .44f),
+            stop(6, width * .71f), stop(8, width));
+    }
+
     void applyAppearance(MapPreferences options) {
         boolean dark = options.theme() == 2;
         overview.setProperties(backgroundColor(dark ? 0xff172940 : 0xffedf4fc));
@@ -244,17 +268,24 @@ final class BoundaryOverlay {
                 + (options.contrast() ? .35f : 0);
             Float[] dash = pass == 0 || options.line() == 0 ? new Float[]{1f, 0f}
                 : options.line() == 1 ? new Float[]{.08f, 1.7f} : new Float[]{2.3f, 1.55f};
-            style.getLayer("edge-" + pass).setProperties(lineColor(edgeColor), lineWidth(width), lineDasharray(dash));
-            style.getLayer("edge-glow-" + pass).setProperties(lineColor(halo), lineWidth(width + 1.6f),
+            style.getLayer("edge-" + pass).setProperties(lineColor(edgeColor), lineWidth(zoomWidth(width)), lineDasharray(dash));
+            style.getLayer("edge-glow-" + pass).setProperties(lineColor(halo), lineWidth(zoomWidth(width + 1.6f)),
                 lineDasharray(dash));
         }
-        style.getLayer("area-color").setProperties(fillOpacity(options.fill() ? 1 - options.transparency() : 0f));
+        Expression.Stop[] fills = new Expression.Stop[FILLS.length];
+        for (int i = 0; i < fills.length; i++) fills[i] = stop(i, color(FILLS[i]));
+        style.getLayer("area-color").setProperties(
+            fillColor(noBoundaries ? color(dark ? 0xff345047 : 0xffd3e2d4) : match(get("color"), color(FILLS[0]), fills)),
+            fillOpacity(noBoundaries ? 1f : options.fill() ? 1 - options.transparency() : 0f));
         style.getLayer("area-names").setProperties(textColor(options.contrast() ? color(dark ? Color.WHITE : Color.BLACK)
                 : edgeColor), textHaloColor(halo), textHaloWidth(options.contrast() ? 2.2f : 1.6f),
             textPadding(new float[]{23, 11, 3}[options.density()]));
     }
 
-    private void deduplicateNames(Set<String> displayed) {
+    private void deduplicateNames() {
+        var displayed = new java.util.LinkedHashSet<>(regionNames);
+        for (int i = 0; i < islands.size(); i++)
+            if (previousSubset != null && previousSubset.get(SITE_BITS + i)) displayed.add(islands.get(i).name);
         Expression known = literal(displayed.toArray(new String[0]));
         for (int i = 0; i < BASE_LABELS.length; i++) {
             SymbolLayer layer = style.getLayerAs(BASE_LABELS[i]);

@@ -42,7 +42,8 @@ final class RegionStore implements AutoCloseable {
         Point point() { return Point.fromLngLat(anchor.getLongitude(), anchor.getLatitude()); }
     }
 
-    record Request(LatLngBounds window, LatLng center, double zoom, int level, MapPreferences options) {}
+    record Request(LatLngBounds window, LatLng center, double zoom, int level, MapPreferences options,
+                   boolean protectedOverview) {}
     record Junction(Region other, FeatureCollection highlights) {}
     record Frame(List<Integer> levels, List<Integer> parents, String focusName, Region focusParent,
                  FeatureCollection lines, FeatureCollection regions, FeatureCollection names,
@@ -163,6 +164,19 @@ final class RegionStore implements AutoCloseable {
         return Math.hypot(ax + t * dx, ay + t * dy);
     }
 
+    List<List<Point>> southSeaRings() {
+        // Dongsha belongs to the Guangdong feature. Only include its own
+        // offshore ring, never the much larger mainland coastline.
+        var rings = paths(outline(find("460000"), false), 1);
+        LatLngBounds dongsha = LatLngBounds.from(20.72, 116.74, 20.69, 116.70);
+        for (var ring : paths(outline(find("440000"), false), 1)) {
+            if (ring.stream().allMatch(p -> p.latitude() >= dongsha.getLatSouth()
+                    && p.latitude() <= dongsha.getLatNorth() && p.longitude() >= dongsha.getLonWest()
+                    && p.longitude() <= dongsha.getLonEast())) rings.add(ring);
+        }
+        return rings;
+    }
+
     Frame load(Request request, boolean transientNames) {
         MapPreferences options = request.options;
         LatLngBounds bounds = request.window;
@@ -225,6 +239,14 @@ final class RegionStore implements AutoCloseable {
                         names.add(region.name);
                     }
                 }
+            }
+        }
+        // Keep land visible when the user hides lines in a protected overview.
+        // These neutral fills are not pickable administrative regions.
+        if (request.level < 0 && request.protectedOverview) {
+            for (Region region : inView(bounds, 0, 40, null)) {
+                var rings = polygons(outline(region, false), 6, bounds);
+                if (!rings.isEmpty()) areas.add(feature(MultiPolygon.fromLngLats(rings), region));
             }
         }
         return new Frame(new ArrayList<>(primary), new ArrayList<>(uppers), parent == null ? null : parent.name, parent,

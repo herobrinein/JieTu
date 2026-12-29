@@ -196,7 +196,7 @@ final class MapLibrary {
             }).setNegativeButton("关闭", null).show();
     }
 
-    void preview(Bitmap snapshot, String legend, String scale) {
+    void preview(Bitmap snapshot, String legend, String scale, SouthSeaInset southSea) {
         if (snapshot == null) {
             message("无法生成地图图片", "请等待地图加载完成。");
             return;
@@ -207,15 +207,18 @@ final class MapLibrary {
         String[] labels = (legend + "\n" + scale + "\n区划示意 · 仅供参考"
             + "\nCTAmap · NLSC · © OpenStreetMap · Protomaps").split("\n");
         int footer = (int) Math.ceil((18 * labels.length + 18) * unit);
+        boolean inset = southSea.getVisibility() == android.view.View.VISIBLE;
+        if (inset) footer = Math.max(footer, (int) Math.ceil((SouthSeaInset.HEIGHT + 16) * unit));
         Bitmap result = Bitmap.createBitmap(width, height + footer, Bitmap.Config.ARGB_8888);
         Canvas canvas = new Canvas(result);
         canvas.drawColor(0xffffffff);
         canvas.drawBitmap(snapshot, 0, 0, null);
+        if (inset) southSea.drawChart(canvas, width - (SouthSeaInset.WIDTH + 8) * unit, height + 8 * unit, unit, false);
         Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
         paint.setColor(0xff123433);
         for (int i = 0; i < labels.length; i++) {
             paint.setTextSize((i == labels.length - 1 ? 11 : 13) * unit);
-            float available = width - 26 * unit;
+            float available = width - (26 + (inset ? SouthSeaInset.WIDTH + 8 : 0)) * unit;
             float length = paint.measureText(labels[i]);
             if (length > available) paint.setTextSize(paint.getTextSize() * available / length);
             canvas.drawText(labels[i], 13 * unit, height + (22 + 18 * i) * unit, paint);

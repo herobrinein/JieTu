@@ -60,6 +60,9 @@ public final class MapActivity extends Activity {
     private static final LatLng HAIKOU = new LatLng(25.687942, 119.461221);
     private static final LatLngBounds NATIONAL_VIEW = LatLngBounds.from(54.1, 135.5, 3.3, 73.0);
 
+    private static final LatLngBounds MAINLAND_AND_HAINAN = LatLngBounds.from(53.560901, 135.088511, 18.159389, 73.501142);
+    private static final LatLngBounds TAIWAN = LatLngBounds.from(25.929135, 124.561154, 21.756144, 119.314446);
+
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
     private final List<LatLng> measurePoints = new ArrayList<>(2);
     private final NumberFormat scaleNumber = NumberFormat.getNumberInstance(Locale.SIMPLIFIED_CHINESE);
@@ -72,6 +75,8 @@ public final class MapActivity extends Activity {
     private MapView mapView;
     private MapLibreMap map;
     private BoundaryOverlay overlay;
+    private SouthSeaInset southSea;
+    private List<BoundaryOverlay.Island> sites;
     private RegionStore regions;
     private OfflineMap.Assets assets;
     private MapPreferences preferences;
@@ -89,6 +94,7 @@ public final class MapActivity extends Activity {
     private Location latestLocation;
     private boolean styleLoading;
     private boolean cameraMoving;
+    private boolean flying;
     private OfflineMap.Basemap activeBasemap;
     private int styleTheme = -1;
     private boolean preparingFrame;
@@ -103,6 +109,7 @@ public final class MapActivity extends Activity {
     private boolean resumed;
     private float defaultRulerPixels;
     private int rulerPixels;
+    private View header, footer, shortcuts;
     private TextView notice;
     private TextView details;
     private LinearLayout detailPanel;
@@ -133,7 +140,7 @@ public final class MapActivity extends Activity {
         mapView = new MapView(this, new MapLibreMapOptions()
             .localIdeographFontFamily("sans-serif")
             .camera(new CameraPosition.Builder().target(FUZHOU).zoom(10.25).build())
-            .minZoomPreference(1.4).maxZoomPreference(18)
+            .minZoomPreference(1.0).maxZoomPreference(18)
             .textureMode(true).logoEnabled(false).attributionEnabled(false)
             .rotateGesturesEnabled(false).tiltGesturesEnabled(false));
         buildInterface();
@@ -146,9 +153,13 @@ public final class MapActivity extends Activity {
             try {
                 OfflineMap.Assets installed = OfflineMap.install(getApplicationContext());
                 RegionStore index = new RegionStore(installed.regions());
+                var islandRings = index.southSeaRings();
+                var labels = BoundaryOverlay.readSites(installed.placeLabels());
                 runOnUiThread(() -> {
                     if (!isDestroyed()) {
                         assets = installed;
+                        sites = labels;
+                        southSea.setData(islandRings, labels);
                         regions = index;
                         mapView.getMapAsync(this::bindMap);
                     } else index.close();
@@ -163,17 +174,19 @@ public final class MapActivity extends Activity {
     private void bindMap(MapLibreMap ready) {
         map = ready;
         syncStyle();
-        map.addOnCameraMoveStartedListener(reason -> cameraMoving = true);
+        map.addOnCameraMoveStartedListener(reason -> {
+            cameraMoving = true;
+            flying = reason == MapLibreMap.OnCameraMoveStartedListener.REASON_DEVELOPER_ANIMATION;
+        });
         map.addOnCameraMoveListener(() -> {
             syncStyle();
             requestFrame(false);
-            updateScale();
         });
         map.addOnCameraIdleListener(() -> {
             cameraMoving = false;
+            flying = false;
             syncStyle();
             requestFrame(preferences.parent() && preferences.center());
-            updateScale();
         });
         map.addOnMapClickListener(coordinate -> {
             if (measuring) {
@@ -226,6 +239,8 @@ public final class MapActivity extends Activity {
             ? activeBasemap : OfflineMap.Basemap.forViewport(camera.zoom, visible);
         if (activeBasemap == basemap && styleTheme == theme) return;
         boolean initial = styleTheme < 0;
+        // The incoming style has its own sources, even for an unchanged camera.
+        lastRequest = null;
         boolean dark = theme == 2;
         if (android.os.Build.VERSION.SDK_INT >= 30) {
             WindowInsetsController controller = getWindow().getInsetsController();
@@ -241,7 +256,7 @@ public final class MapActivity extends Activity {
         styleLoading = true;
         overlay = null;
         map.setStyle(new Style.Builder().fromJson(assets.style(theme, basemap)), style -> {
-            overlay = new BoundaryOverlay(style, getDrawable(R.drawable.ic_map_pin), assets.placeLabels());
+            overlay = new BoundaryOverlay(style, getDrawable(R.drawable.ic_map_pin), sites);
             styleLoading = false;
             activeBasemap = basemap;
             styleTheme = theme;
@@ -254,7 +269,6 @@ public final class MapActivity extends Activity {
             if (selectedMapPoint != null) overlay.setMapPoint(selectedMapPoint);
             if (measuring) overlay.setMeasurement(measurePoints);
             requestFrame(true);
-            updateScale();
             if (initial && resumed && locationGranted()) {
                 followingOnce = true;
                 startLocation();
@@ -269,17 +283,25 @@ public final class MapActivity extends Activity {
         if (camera.target == null) return;
         LatLngBounds visible = map.getProjection().getVisibleRegion().latLngBounds;
         int level = preferences.level(camera.zoom);
-        // Don't show a second set of foreign shorelines on the province overview.
-        boolean fullSouth = visible.getLatSouth() <= 3.84 && visible.getLatNorth() >= 19.53
-            && visible.getLonWest() <= 109.46 && (visible.getLonEast() >= 117.84
-                || visible.getLonEast() < visible.getLonWest());
-        overlay.showOverview(level == 0 && fullSouth);
+        // Geographic coverage is independent of the chosen administrative level.
+        boolean national = visible.contains(MAINLAND_AND_HAINAN);
+        boolean overview = national || visible.contains(SouthSeaInset.SANSHA);
+        // A small or landscape window can fit the country below the usual cutoff.
+        if (national && preferences.layer() == MapPreferences.AUTO && level == MapPreferences.HIDDEN
+                && viewFraction(NATIONAL_VIEW) >= .42) level = 0;
+        overlay.showOverview(overview);
+        southSea.update(map.getProjection(), visible, preferences.theme() == 2);
+        updateScale(visible);
         int ranks = overlay.centerRanks(visible);
         if (centerRanks != ranks) {
             centerRanks = ranks;
             if (frame != null) refreshLegend();
         }
-        if (!force && lastRequest != null && level == lastRequest.level() &&
+        // A programmatic jump can traverse all four detail levels in 390 ms.
+        // Do not queue invisible intermediate geometries ahead of its destination.
+        if (flying) return;
+        if (!force && lastRequest != null && level == lastRequest.level()
+                && overview == lastRequest.protectedOverview() &&
             Math.abs(lastRequest.zoom() - camera.zoom) < .70 && contains(lastRequest.window(), visible)) return;
         if (preparingFrame) {
             frameDirty = true;
@@ -291,7 +313,7 @@ public final class MapActivity extends Activity {
             Math.min(180, visible.getLonEast() + x), Math.max(-85, visible.getLatSouth() - y),
             Math.max(-180, visible.getLonWest() - x));
         MapPreferences options = preferences;
-        RegionStore.Request request = new RegionStore.Request(padded, camera.target, camera.zoom, level, options);
+        RegionStore.Request request = new RegionStore.Request(padded, camera.target, camera.zoom, level, options, overview);
         lastRequest = request;
         boolean temporary = heldNames;
         preparingFrame = true;
@@ -322,6 +344,12 @@ public final class MapActivity extends Activity {
                 }
             });
         });
+    }
+
+    private double viewFraction(LatLngBounds bounds) {
+        PointF sw = map.getProjection().toScreenLocation(bounds.getSouthWest());
+        PointF ne = map.getProjection().toScreenLocation(bounds.getNorthEast());
+        return Math.max(Math.abs(ne.x - sw.x) / mapView.getWidth(), Math.abs(ne.y - sw.y) / mapView.getHeight());
     }
 
     private static boolean contains(LatLngBounds outer, LatLngBounds inner) {
@@ -447,6 +475,14 @@ public final class MapActivity extends Activity {
         FrameLayout.LayoutParams quickParams = new FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM | Gravity.RIGHT);
         root.addView(quick, quickParams);
 
+        header = top;
+        footer = bottom;
+        shortcuts = quick;
+        southSea = new SouthSeaInset(this, top, bottom, quick);
+        root.addView(southSea, 1, new FrameLayout.LayoutParams(dp(SouthSeaInset.WIDTH), dp(SouthSeaInset.HEIGHT)));
+        mapView.addOnLayoutChangeListener((view, l, t, r, b, oldL, oldT, oldR, oldB) -> {
+            if (r - l != oldR - oldL || b - t != oldB - oldT) mapView.post(() -> requestFrame(true));
+        });
         root.setOnApplyWindowInsetsListener((view, insets) -> {
             int topInset, bottomInset, leftInset, rightInset;
             if (android.os.Build.VERSION.SDK_INT >= 30) {
@@ -499,7 +535,7 @@ public final class MapActivity extends Activity {
                         setMapPoint(null);
                         focusShape = null;
                         if (overlay != null) overlay.focus(null);
-                        map.animateCamera(CameraUpdateFactory.newLatLngBounds(NATIONAL_VIEW, dp(20), dp(50), dp(20), dp(46)), 390);
+                        fitOverview(NATIONAL_VIEW, false, false);
                     }
                 }
                 case 4 -> chooseLayer();
@@ -526,12 +562,32 @@ public final class MapActivity extends Activity {
                 case 11 -> library.favorites(this::showRegionByCode);
                 case 12 -> {
                     if (overlay != null) map.snapshot(bitmap -> library.preview(bitmap, levelText.getText().toString(),
-                        scaleText.getText().toString()));
+                        scaleText.getText().toString(), southSea));
                 }
             }
             return true;
         });
         menu.show();
+    }
+
+    // Fit around fixed controls. In portrait, the selected-region card and
+    // legend are below the map. In a short landscape window they sit to its left.
+    private void fitOverview(LatLngBounds bounds, boolean detail, boolean taiwan) {
+        int w = mapView.getWidth(), h = mapView.getHeight();
+        int top = Math.min(header.getBottom() + dp(detail ? 23 : 8), h / 3);
+        int left, right, bottom;
+        if (w > h) {
+            left = Math.min(header.getLeft() + dp(detail ? 222 : 123), w * 42 / 100);
+            right = Math.min(w - shortcuts.getLeft() + dp(16), w / 4);
+            bottom = Math.min(h - footer.getBottom() + dp(12), h / 5);
+        } else {
+            left = dp(taiwan ? 56 : detail ? 30 : 16);
+            right = dp(detail ? 56 : 24);
+            int reserve = detail ? h - footer.getBottom() + dp(taiwan ? 243 : 207)
+                : h - shortcuts.getTop() + dp(8);
+            bottom = Math.min(reserve, h * (detail ? 53 : 36) / 100);
+        }
+        map.animateCamera(CameraUpdateFactory.newLatLngBounds(bounds, left, top, right, bottom), 390);
     }
 
     private void jump(LatLng coordinate, double zoom) {
@@ -563,8 +619,9 @@ public final class MapActivity extends Activity {
     }
 
     private void refreshLegend() {
+        String caption;
         if (frame.levels().isEmpty()) {
-            levelText.setText(preferences.layer() == MapPreferences.HIDDEN ? "界线已隐藏" : "离线地图");
+            caption = preferences.layer() == MapPreferences.HIDDEN ? "界线已隐藏" : "离线地图";
             levelText.setTextColor(MUTED);
         } else {
             var rows = new ArrayList<String>();
@@ -573,13 +630,13 @@ public final class MapActivity extends Activity {
             var current = new ArrayList<String>();
             for (int level : frame.levels()) current.add(MapPreferences.LEVELS[level] + "界线");
             if (current.size() == 1) rows.add(current.get(0));
-            String caption = current.size() == 1 ? String.join(" · ", rows) : String.join("\n", current);
-            if ((centerRanks & 1) != 0) caption += "\n◎ 省级行政中心";
-            if ((centerRanks & 2) != 0) caption += "\n○ 地级行政中心";
+            caption = current.size() == 1 ? String.join(" · ", rows) : String.join("\n", current);
             if (frame.focusName() != null) caption += "\n仅显示" + frame.focusName();
-            levelText.setText(caption);
             levelText.setTextColor(BoundaryOverlay.COLORS[frame.levels().get(0)]);
         }
+        if ((centerRanks & 1) != 0) caption += "\n◎ 省级行政中心";
+        if ((centerRanks & 2) != 0) caption += "\n○ 地级行政中心";
+        levelText.setText(caption);
     }
 
     private void toggleHeldNames(boolean show) {
@@ -647,7 +704,12 @@ public final class MapActivity extends Activity {
             || "460302".equals(region.code()) || "460303".equals(region.code())) {
             dismissRegion();
             setMapPoint(null);
-            map.animateCamera(CameraUpdateFactory.newLatLngBounds(region.extent(), dp(30), dp(76), dp(50), dp(104)), 390);
+            LatLngBounds fit = region.extent();
+            // Also fit Dongsha on Hainan/Sansha overviews, without changing
+            // Guangdong geometry, administrative membership or hit testing.
+            if ("460000".equals(region.code()) || "460300".equals(region.code()))
+                fit = fit.union(SouthSeaInset.ISLANDS);
+            fitOverview(fit, true, "710000".equals(region.code()));
         } else {
             jump(region.anchor(), zoom);
         }
@@ -721,7 +783,7 @@ public final class MapActivity extends Activity {
         measurePanel.setVisibility(View.GONE);
     }
 
-    private void updateScale() {
+    private void updateScale(LatLngBounds visible) {
         if (map == null || mapView.getWidth() < rulerPixels + 2) return;
         float x = mapView.getWidth() / 2f;
         float y = mapView.getHeight() / 2f;
@@ -730,7 +792,13 @@ public final class MapActivity extends Activity {
         LatLng right = map.getProjection().fromScreenLocation(new PointF(x + half, y));
         double meters = left.distanceTo(right);
         if (!Double.isFinite(meters) || meters <= 0) return;
-        if (overlay != null) overlay.updateIslandLabels(meters * getResources().getDisplayMetrics().density / rulerPixels, meters);
+        if (overlay != null) {
+            boolean taiwan = visible.contains(TAIWAN)
+                && viewFraction(TAIWAN) >= .22;
+            boolean country = visible.contains(MAINLAND_AND_HAINAN) && viewFraction(NATIONAL_VIEW) >= .42;
+            overlay.updateIslandLabels(meters * getResources().getDisplayMetrics().density / rulerPixels,
+                meters, taiwan, country);
+        }
         boolean kilometers = meters >= 1000;
         double length = kilometers ? meters / 1000 : meters;
         scaleNumber.setMaximumFractionDigits(length < 10 ? 2 : length < 100 ? 1 : 0);
@@ -776,7 +844,7 @@ public final class MapActivity extends Activity {
         getPreferences(0).edit().putInt("ruler-pixels", width).apply();
         ruler.getLayoutParams().width = width + 2 * dp(1);
         ruler.requestLayout();
-        updateScale();
+        if (map != null) updateScale(map.getProjection().getVisibleRegion().latLngBounds);
     }
 
     private void locate() {
