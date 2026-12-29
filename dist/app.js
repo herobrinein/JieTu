@@ -1,7 +1,7 @@
-import {BoundaryData, LEVELS, MODES, colorFor, contains} from './data.js?v=20261229.2';
-import {Atlas} from './map.js?v=20261229.2';
-import {defaultRulerWidth, distanceText} from './distance.js?v=20261229.2';
-import {drawPreview} from './preview.js?v=20261229.2';
+import {BoundaryData, LEVELS, MODES, colorFor, contains} from './data.js?v=20261229.3';
+import {Atlas} from './map.js?v=20261229.3';
+import {defaultRulerWidth, distanceText} from './distance.js?v=20261229.3';
+import {drawPreview} from './preview.js?v=20261229.3';
 
 const $ = id => document.getElementById(id);
 const svg = {

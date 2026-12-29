@@ -169,3 +169,24 @@ kbd{font:inherit;font-size:.71rem;line-height:1.15;border:1px solid #d9e3ee;bord
 
 .offline-hint{display:none;font-size:.69rem;color:#75531a;margin:0 10px 7px 12px}
 #map[data-basemap="outlines"] ~ .legend-card .offline-hint{display:block}
+
+/* Keep the map tools, measurement endpoints and legend usable in landscape. */
+@media(min-width:681px) and (max-height:500px){
+  .is-measuring .sidebar{display:none}
+  .measurement-card{top:12px;left:16px;bottom:auto;right:auto}
+}
+@media(max-width:680px){
+  .measurement-card{padding:8px 9px}
+  .measurement-actions .action-pill{padding-inline:7px}
+}
+@media(max-width:680px) and (max-height:660px){
+  .is-measuring .sidebar{display:none}
+  .measurement-card:not([hidden]){display:flex;align-items:center;justify-content:space-between;gap:6px;padding-block:5px;bottom:calc(30px + env(safe-area-inset-bottom))}
+  .is-measuring .measurement-result{margin-bottom:0}
+  .is-measuring .measurement-result strong{font-size:.8rem}
+  .is-measuring .measurement-actions{flex-shrink:0}
+}
+@media(max-width:680px) and (max-height:500px){
+  .is-measuring .legend-rows{gap:2px;padding-bottom:4px}
+  .is-measuring .legend-selector{min-height:36px;padding-block:2px}
+}
