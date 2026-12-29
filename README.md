@@ -8,7 +8,7 @@
 
 1. 在发布页下载 JieTu-1.0-macOS-Universal.dmg。可以使用同页 SHA256SUMS.txt 核对文件。
 2. 退出正在运行的界图。打开磁盘映像，将「界图」拖入「应用程序」文件夹。更新已有应用时，仅替换原有的「界图.app」。
-3. 本次发布沿用原生版的应用标识 maccatalyst.org.jietu.boundarymap。早期开发包的版本号为 1.8.2，构建号 18。本次与其他平台统一采用 1.0，构建号 22。
+3. 本次发布沿用原生版的应用标识 maccatalyst.org.jietu.boundarymap。早期开发包的版本号为 1.8.2，构建号 18。本次与其他平台统一采用 1.0，构建号 23。
 
 此构建使用本地临时签名，未使用 Developer ID 签名或经过 Apple 公证。系统可能拦截首次启动。需要自行构建时，请按下方说明使用 Xcode 和自己的签名身份。
 
@@ -37,6 +37,8 @@ bash Tools/build_macos.sh
 打包脚本会检查应用标识、两个处理器架构、签名、四个数据库、注记和磁盘映像。默认输出文件为 JieTu-1.0-macOS-Universal.dmg，命令末尾可以传入自定义输出路径。
 
 ## 区划图层处理
+
+- 省、地市和区县的填色、选区与精细描边共用简化后保留的顶点。省界两侧即使以相反方向记录，也按同一条边着色。原始资料中的细微跨界差异仍需核实。
 
 - 省级取景使用完整包围框，海南省、三沙市以及西沙区、南沙区保留离散岛礁。全国视图的南缘越过曾母暗沙。全国视图与缩放到中国大陆局部是两个不同的使用场景。
 - 小岛在多档简化中保留闭合轮廓。台湾省图层、县市图层与乡镇市区图层共用外缘来源，彭佳屿和钓鱼岛附近也能切换到地方图层。地名锚点独立于面数据，不参与点选或测距。台北市按省级行政中心显示，另五市按地级行政中心显示。
@@ -76,8 +78,8 @@ python3 Tools/build_review_data.py --source /path/to/ctamap --local /path/to/loc
 4. refs 包含 hk-points.json、mo2-points.json、macao-full.osm、cities.json、dy-compare.json 和 shared-lake.json。用本地保存的令文纯文本 hk.txt、mo2.txt 与 overview.pmtiles 可运行 `python3 Tools/prepare_reference_points.py 文本目录 瓦片路径 输出目录` 复核控制点和水体输入。
 5. 核对新目录中的四个 SQLite 和注记后，再从该目录生成其他端的资源。控制点、图层开关、取景和实机检查通过之前，请保留上一份可验证的图资清单。
 
-已准备好核查参考文件时，可执行下列检查。它会核对省级完整取景、岛屿层级、行政中心、港澳控制点、共边以及两种街道轮廓。更新数据快照时，请先核实覆盖差异并复查对应场景。
+已准备好核查参考文件时，可执行下列检查。它会核对同级填色重叠、轮廓闭合、省级完整取景、岛屿层级、行政中心、港澳控制点、共边以及两种街道轮廓。更新数据快照时，请先核实覆盖差异并复查对应场景。
 
 ```sh
-python3 Tools/verify_review_data.py JieTu/Resources /path/to/references
+python3 Tools/verify_review_data.py JieTu/Resources /path/to/references --source /path/to/ctamap
 ```

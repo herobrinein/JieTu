@@ -8,6 +8,8 @@ import struct
 from collections import defaultdict
 from pathlib import Path
 
+from shapely.geometry import LineString
+
 SCALE = 1_000_000
 MASK = (1 << 32) - 1
 LEVELS = ("province", "prefecture", "county")
@@ -260,9 +262,50 @@ def useful_name(name):
     return name and name.strip() not in ("0", "不统计", "县级行政区划", "省直辖县级行政区划")
 
 
+def closed_cycles(ring):
+    """Separate loops touching at repeated nodes, keeping the even/odd fill."""
+    if not ring or ring[0] != ring[-1]:
+        raise ValueError("Open boundary ring")
+    stack, positions = [], {}
+    for node in ring:
+        start = positions.get(node)
+        if start is None:
+            positions[node] = len(stack)
+            stack.append(node)
+            continue
+        if len(stack) - start >= 3:
+            yield stack[start:] + [node]
+        while len(stack) > start + 1:
+            del positions[stack.pop()]
+
+
+def aligned_outlines(rings, code, retained, protected):
+    # Separately imported local layers retain their full, checked perimeters.
+    if code in ("710000", "810000", "820000"):
+        return [simplify_shared(ring, 0, protected) for ring in rings]
+    outlines = []
+    for ring in rings:
+        for cycle in closed_cycles(ring):
+            # Ring starting points and traversal directions differ on either side.
+            # Use the exact same vertices chosen for the fine stroke graph.
+            chosen = [p for p in cycle[:-1] if p in retained]
+            if len(chosen) >= 3:
+                chosen.append(chosen[0])
+                if area(chosen):
+                    outlines.append(chosen)
+                    continue
+            # Preserve tiny islands even if their line collapsed to a few points.
+            if area(cycle):
+                outlines.append(cycle)
+    if not outlines:
+        raise ValueError(f"No closed outline for {code}")
+    return outlines
+
+
 def import_level(db, source_path, level, parent_edges, correction=None, protected=None):
     graphs = (defaultdict(set), defaultdict(set))
     own_edges = set()
+    features = []
     with sqlite3.connect(f"{source_path.resolve().as_uri()}?mode=ro", uri=True) as source:
         for code, name, kind, province, prefecture, pinyin, english, blob in rows(source, level):
             geometry = list(polygons(blob))
@@ -279,57 +322,70 @@ def import_level(db, source_path, level, parent_edges, correction=None, protecte
                     if level < 2:
                         own_edges.add(key)
 
-            # Higher-layer placeholders keep the neighboring geometry intact while
-            # the search catalog lists each administrative code at its true tier.
-            if not useful_name(kind) or not code or not code.isascii() or not code.isdigit() or len(code) != 6:
-                continue
-            parents = " · ".join(parent for parent in (province, prefecture)
-                                 if useful_name(parent) and parent != name)
-            fitted = max(geometry, key=lambda poly: area(poly[0]))
-            all_bounds = bounds(itertools.chain.from_iterable(rings))
-            largest_bounds = bounds(fitted[0])
-            fit_bounds = largest_bounds if all_bounds[1] - all_bounds[0] > 2 * SCALE and (
-                all_bounds[1] - all_bounds[0] > 4 * (largest_bounds[1] - largest_bounds[0])
-                or all_bounds[3] - all_bounds[2] > 4 * (largest_bounds[3] - largest_bounds[2])
-            ) else all_bounds
-            if level == 0 or code in ("460300", "460302", "460303"):
-                fit_bounds = all_bounds
-            outlines = [simple for ring in rings if len(simple := simplify_shared(ring,
-                0 if code in ("710000", "810000", "820000") else FINE_TOLERANCE, protected)) >= 4]
-            anchor, clearance = best_label_anchor(fitted, outlines, largest_bounds)
-            db.execute("INSERT INTO region VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)", (
-                code, level, name, kind, parents, (pinyin or "").strip(), (english or "").strip(),
-                *(value / SCALE for value in all_bounds),
-                *(value / SCALE for value in fit_bounds), *anchor, clearance, encode(outlines),
-            ))
+            features.append(((code, name, kind, province, prefecture, pinyin, english), geometry))
     print(f"{LEVELS[level]}: {sum(map(len, graphs)):,} vertices across both line classes", flush=True)
 
     # Split at inherited edges before simplification so the heavier parent stroke can draw them once.
+    retained = set()
     for inherited, graph in enumerate(graphs):
         for path in chains(graph):
             for detail, tolerance in enumerate(TOLERANCES[level]):
                 simplified = simplify_shared(path, tolerance, protected)
                 if len(simplified) < 2 or simplified[0] == simplified[-1] and len(simplified) < 4:
                     continue
+                if tolerance == FINE_TOLERANCE:
+                    # A shortcut across a hairpin can cross the same boundary.
+                    # Keep the input chain if the shortcut alone created the crossing.
+                    if (len(simplified) >= 4 and len(simplified) < len(path)
+                            and not LineString(list(map(xy, simplified))).is_simple
+                            and LineString(list(map(xy, path))).is_simple):
+                        simplified = path
+                    retained.update(simplified)
                 for line in chunks(simplified):
                     db.execute("INSERT INTO stroke (level, detail, inherited, path) VALUES (?,?,?,?)",
                                (level, detail, inherited, encode([line])))
     print(db.execute("SELECT level, inherited, count(*) FROM stroke GROUP BY level, inherited").fetchall(),
           flush=True)
+
+    fallback = {}
+    for (code, name, kind, province, prefecture, pinyin, english), geometry in features:
+        rings = list(itertools.chain.from_iterable(geometry))
+        outlines = aligned_outlines(rings, code, retained, protected)
+        # Higher-layer placeholders keep the neighboring geometry intact while
+        # the search catalog lists each administrative code at its true tier.
+        if not useful_name(kind) or not code or not code.isascii() or not code.isdigit() or len(code) != 6:
+            fallback[code] = encode(outlines)
+            continue
+        parents = " · ".join(parent for parent in (province, prefecture)
+                             if useful_name(parent) and parent != name)
+        fitted = max(geometry, key=lambda poly: area(poly[0]))
+        all_bounds = bounds(itertools.chain.from_iterable(rings))
+        largest_bounds = bounds(fitted[0])
+        fit_bounds = largest_bounds if all_bounds[1] - all_bounds[0] > 2 * SCALE and (
+            all_bounds[1] - all_bounds[0] > 4 * (largest_bounds[1] - largest_bounds[0])
+            or all_bounds[3] - all_bounds[2] > 4 * (largest_bounds[3] - largest_bounds[2])
+        ) else all_bounds
+        if level == 0 or code in ("460300", "460302", "460303"):
+            fit_bounds = all_bounds
+        anchor, clearance = best_label_anchor(fitted, outlines, largest_bounds)
+        db.execute("INSERT INTO region VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)", (
+            code, level, name, kind, parents, (pinyin or "").strip(), (english or "").strip(),
+            *(value / SCALE for value in all_bounds),
+            *(value / SCALE for value in fit_bounds), *anchor, clearance, encode(outlines),
+        ))
     db.commit()
-    return own_edges
+    return own_edges, fallback
 
 
-def build_fill_palette(db, source, correction=None, protected=None):
+def build_fill_palette(db, source, fallbacks, correction=None):
     db.execute("""CREATE TABLE region_fill (
         level INTEGER NOT NULL, code TEXT NOT NULL, color INTEGER NOT NULL,
         fallback_outline BLOB, PRIMARY KEY (level, code)
     ) WITHOUT ROWID""")
     for level, name in enumerate(LEVELS):
-        known = {code for code, in db.execute("SELECT code FROM region WHERE level = ?", (level,))}
         neighbors = defaultdict(set)
         owners = defaultdict(set)
-        fallback = {}
+        fallback = fallbacks[level]
         with sqlite3.connect((source / f"{name}.gpkg").resolve().as_uri() + "?mode=ro", uri=True) as conn:
             for code, _, _, _, _, _, _, blob in rows(conn, level):
                 geometry = list(polygons(blob))
@@ -344,10 +400,6 @@ def build_fill_palette(db, source, correction=None, protected=None):
                         neighbors[code].add(other)
                         neighbors[other].add(code)
                     owners[vertex].add(code)
-                if code not in known:
-                    outlines = [path for ring in rings if len(path := simplify_shared(ring,
-                        0 if code in ("710000", "810000", "820000") else FINE_TOLERANCE, protected)) >= 4]
-                    fallback[code] = encode(outlines)
         colors = {}
         for code in sorted(neighbors, key=lambda code: (-len(neighbors[code]), code)):
             used = {colors[other] for other in neighbors[code] if other in colors}
@@ -378,9 +430,12 @@ def build(source, output, correction=None, protected=None):
             CREATE INDEX stroke_layer ON stroke(level, detail);
         """)
         parent_edges = set()
+        fallbacks = []
         for level, name in enumerate(LEVELS):
-            parent_edges = import_level(db, source / f"{name}.gpkg", level, parent_edges, correction, protected)
-        build_fill_palette(db, source, correction, protected)
+            parent_edges, fallback = import_level(
+                db, source / f"{name}.gpkg", level, parent_edges, correction, protected)
+            fallbacks.append(fallback)
+        build_fill_palette(db, source, fallbacks, correction)
         assert db.execute("PRAGMA integrity_check").fetchone() == ("ok",)
         db.commit()
         db.execute("VACUUM")
