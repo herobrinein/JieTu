@@ -20,6 +20,13 @@
 | Android | 适用于 Android 8.0 及以上，使用 MapLibre Native。全国概览底图和区划可离线浏览，福州及福清周边有街道详图，三沙及邻近海域有岛礁底图。点选的位置可以交给已安装的地图应用打开。发布的 APK 使用调试签名。 | [android 分支](https://github.com/herobrinein/JieTu/tree/android) |
 | Web | 浏览器直接打开，手机使用可折叠面板，平板和桌面使用侧栏。也提供 macOS 通用版与 Windows x64 / ARM64 启动包，解压后通过默认浏览器运行。在线底图和百科需要联网。 | [web 分支](https://github.com/herobrinein/JieTu/tree/web) |
 
+## 1.0 地图更新
+
+- 打开全国、海南省或三沙市时，地图会为离散岛礁留出取景空间。台湾省视图也会将钓鱼岛、赤尾屿等纳入范围。继续放大时，地方区划与岛屿外缘使用同一组数据。
+- 香港和澳门的行政区域外界与地方分区分别绘制。澳门堂区和填海区的陆地范围不能代替整个特别行政区的范围。深圳、珠海相邻区划和街道共用交界点。
+- Android 和网页端减少了底图与区划图层重复画线的问题。网页在窄屏上选中区域后会收起详情，点击底部区划名称可以重新展开。
+- 这次更新保留原安装包名称。Android 用户可在原调试签名版本上直接更新。iPhone 和 iPad 用户需重新签名安装。
+
 ## 看懂界线与区划关系
 
 - **随缩放深入查看。** 大范围看省级界线，放大后查看地市和区县。开启「乡镇街道界线」后，有图资的地方还可继续放大到街镇。图层也可以固定在某一级，便于跨地区对照。
@@ -32,23 +39,25 @@
 1. 在地图里搜索「福州市」或输入区划代码 `350100`。打开结果后，地图会移到福州并高亮它的轮廓。
 2. 放大到区县级，从下辖列表打开「晋安区」，也可以直接查询地图上的位置。iOS 和 Android 版长按地图查询区划，网页版可直接点按。
 3. 打开「两点测距」，在地图上选 A、B 两点即可得到地表直线距离。比例尺会跟随缩放变化，点按可用实体尺校准刻线长度。
-4. 常看的区域可以按组收藏，也可以保存当前视角。需要分享时，可将地图和当前显示的区划界线导出为 PNG。
+4. 常看的区域可以按组收藏，也可以保存当前视角。使用「预览地图图片」可查看当前区划和图例。
 
 点击定位按钮可回到当前位置，需要授予系统或浏览器定位权限。手机端可点定位蓝点查看所属区划和定位精度。区划详情还提供百科入口，可选百度百科或中文维基百科，内容由相应网站提供。
 
-## 软件截图
+## 设置与预览
+
+设置页用虚构区块演示线型、着色、中心聚焦和地名密度。打开「显示上级界线」后，可以切换下级线型。打开「区划着色」后，可以连续调整透明度。
 
 <table>
-  <tr><th>iOS · 两点测距</th><th>Android · 地图选点</th></tr>
+  <tr><th>iPhone</th><th>Android</th></tr>
   <tr>
-    <td><img src="docs/screenshots/ios.png" width="325" alt="界图 iOS 版在福州进行两点测距"></td>
-    <td><img src="docs/screenshots/android.png" width="325" alt="界图 Android 版的比例尺和地图选点"></td>
+    <td><img src="docs/screenshots/ios.png" width="325" alt="iPhone 设置与行政区划样式示意"></td>
+    <td><img src="docs/screenshots/android.png" width="325" alt="Android 设置与行政区划样式示意"></td>
   </tr>
 </table>
 
-**Web · 行政区划浏览**
+**网页版**
 
-![界图网页版的福州市地图与下辖区划面板](docs/screenshots/web.png)
+<img src="docs/screenshots/web.png" width="760" alt="网页设置与实时样式预览">
 
 ## 图资覆盖与来源
 
@@ -56,4 +65,13 @@
 - **乡镇街道及港澳地方区划。** 主要来自 OpenStreetMap，包含香港十八区、澳门堂区与填海区。各地乡镇街道的收录程度随图资而异，缺少街镇图资时可继续查看区县。[OpenStreetMap 署名与许可](https://www.openstreetmap.org/copyright)
 - **台湾地区地方区划。** 县市与乡镇市区图层使用地方区划开放数据。[县市界线](https://data.gov.tw/dataset/7442) · [乡镇市区界线](https://data.gov.tw/dataset/7441)
 
-区划界线与底图分别来自不同数据源。各平台所用的数据快照、底图署名、许可与构建方法可在对应分支中查看。 [iOS 数据说明](https://github.com/herobrinein/JieTu/blob/ios/README.md#边界数据) · [Android 数据说明](https://github.com/herobrinein/JieTu/blob/android/README.md#地图数据) · [Web 数据说明](https://github.com/herobrinein/JieTu/blob/web/README.md#数据与底图)
+图资与底图分别来自不同数据源。各平台所用的数据快照、底图署名、许可与构建方法可在对应分支中查看。 [iOS 数据说明](https://github.com/herobrinein/JieTu/blob/ios/README.md#边界数据) · [Android 数据说明](https://github.com/herobrinein/JieTu/blob/android/README.md#地图数据) · [Web 数据说明](https://github.com/herobrinein/JieTu/blob/web/README.md#数据与底图)
+
+
+## 使用范围
+
+区划资料来自不同时间和比例尺的公开数据。界线、着色与地名用于浏览和比较，不能据此认定行政管辖、土地权属或实地界址。图资来源链接和自动化检查结果不能替代地图审核，项目没有声明取得地图审图号。
+
+如需核对国家版图，请查阅[自然资源部标准地图服务](https://bzdt.ch.mnr.gov.cn/)和[外交部中国地图](https://www.mfa.gov.cn/web/ziliao_674904/zgdt/)。有些小岛的公布位置与现有轮廓存在差异。港澳水陆交界、授权管辖区域以及各地街镇的覆盖仍需逐项核对。实际地图中出现的系统地名和第三方底图也会随地区、设备及数据更新发生变化。
+
+对外展示、转载、镜像或提供地图服务前，应针对实际内容核实数据许可、审核与标注要求。可参考[《地图管理条例》](https://xzfg.moj.gov.cn/front/law/detail?LawID=421)、[《公开地图内容表示规范》](https://ghzyj.gz.gov.cn/zwgk/newzcfg/ywly/content/post_9466245.html)及[两部门关于移动应用登载使用地图的通知](https://hnca.miit.gov.cn/zwgk/tzgg/tz/art/2024/art_270c90866b994bb69a020ce812de6278.html)。
