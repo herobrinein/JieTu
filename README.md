@@ -24,7 +24,7 @@
 
 ### 在 Mac 上选择版本
 
-[原生版 DMG](https://github.com/herobrinein/JieTu/releases/download/v1.0/JieTu-1.0-macOS-Universal.dmg) 使用 Apple 地图。早期 1.8.2 开发版的构建号为 18，此次统一版为 1.0，构建号 24。macOS 12 至 15 或希望在浏览器中使用时，可以选 [Mac 网页启动包](https://github.com/herobrinein/JieTu/releases/download/v1.0/JieTu-Web-1.0-macOS-Universal.zip)。
+[原生版 DMG](https://github.com/herobrinein/JieTu/releases/download/v1.0/JieTu-1.0-macOS-Universal.dmg) 使用 Apple 地图。早期 1.8.2 开发版的构建号为 18，此次统一版为 1.0，构建号 25。macOS 12 至 15 或希望在浏览器中使用时，可以选 [Mac 网页启动包](https://github.com/herobrinein/JieTu/releases/download/v1.0/JieTu-Web-1.0-macOS-Universal.zip)。
 
 ## 1.0 地图更新
 
@@ -54,6 +54,8 @@
 点击定位按钮可回到当前位置，需要授予系统或浏览器定位权限。手机端可点定位蓝点查看所属区划和定位精度。区划详情还提供百科入口，可选百度百科或中文维基百科，内容由相应网站提供。
 
 ## 设置与预览
+
+在设置页的「数据来源」下方，可通过 [GitHub](https://github.com/herobrinein/JieTu) 和 [Gitee](https://gitee.com/herobrinein/JieTu) 直接查看项目代码。网页和桌面网页启动包会在新标签页中打开仓库。
 
 设置页用虚构区块演示线型、着色、中心聚焦和地名密度。打开「显示上级界线」后，可以切换下级线型。打开「区划着色」后，可以连续调整透明度。
 
