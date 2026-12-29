@@ -1,7 +1,18 @@
-import {LEVELS, PARENT, FILL, colorFor, boundaryStroke, overlaps, contains, area, intersection, inPolygon} from './data.js?v=20261229.2';
-import {distanceBetween, measureLine} from './distance.js?v=20261229.2';
+import {LEVELS, PARENT, FILL, colorFor, boundaryStroke, overlaps, contains, area, intersection, inPolygon} from './data.js?v=20261229.3';
+import {distanceBetween, measureLine} from './distance.js?v=20261229.3';
 
 const NATIONAL = [[3.3,73.0],[54.1,135.5]];
+// Bounds of the main island path in 460000. Used only to test visibility.
+const HAINAN_ISLAND = [108.614575,18.159389,111.042195,20.16146];
+const SOUTHERN_GROUPS = [109.460191,3.837902,117.841853,19.533255];
+const DONGSHA_NORTH = 20.710606;
+const insetLabels={'东沙群岛':[.77,.15],'西沙群岛':[.22,.24],'中沙群岛':[.22,.45],
+  '黄岩岛':[.81,.46],'南沙群岛':[.22,.68],'曾母暗沙':[.76,.95]};
+const nationalLabels=new Set(['钓鱼岛','赤尾屿',...Object.keys(insetLabels)]);
+const covers = (box,[w,s,e,n]) => box[0]<=w && box[1]<=s && box[2]>=e && box[3]>=n;
+const needsInset = box => covers(box,HAINAN_ISLAND) && (!covers(box,SOUTHERN_GROUPS)||box[3]<DONGSHA_NORTH);
+const around = ([x,y],r) => [x-r,y-r,x+r,y+r];
+const controlSelector='.legend-card,.map-tools,.sidebar,.leaflet-control-attribution,.measurement-card,.measure-reticle';
 const REGIONS = [
   [4,[113.80,22.11,114.52,22.575],150000],
   [5,[113.50,22.06,113.65,22.24],72000],
@@ -95,12 +106,22 @@ export class Atlas {
     this.useBasemap();
     this.map.on('move zoom resize',()=>this.schedulePaint());
     this.map.on('moveend zoomend resize',()=>this.queueRefresh());
+    const controlResize=new ResizeObserver(()=>this.schedulePaint());
+    for(const control of element.parentElement.querySelectorAll(controlSelector)) controlResize.observe(control);
     this.map.on('click',event=>{
+      if(this.overInset(event.containerPoint)) return;
       if(this.measurement) this.addMeasurementPoint(event.latlng);
       else if(Date.now()>(this.lastHold||0)+500) this.pick([event.latlng.lng,event.latlng.lat]);
     });
-    this.map.on('contextmenu',event=>{ this.lastHold=Date.now(); this.pick([event.latlng.lng,event.latlng.lat]); });
+    this.map.on('contextmenu',event=>{
+      if(this.overInset(event.containerPoint)) return;
+      this.lastHold=Date.now(); this.pick([event.latlng.lng,event.latlng.lat]);
+    });
     this.observePointer();
+  }
+
+  overInset({x,y}) {
+    return this.insetRect && contains(this.insetRect,[x,y]);
   }
 
   observePointer() {
@@ -109,6 +130,7 @@ export class Atlas {
     this.element.addEventListener('pointerdown',event=>{
       if (this.measurement || event.pointerType!=='touch' || !event.isPrimary || event.target.closest('.leaflet-control')) { reset(); return; }
       const rect=this.element.getBoundingClientRect();
+      if(this.overInset({x:event.clientX-rect.left,y:event.clientY-rect.top})){reset();return;}
       start=[event.clientX,event.clientY];
       timer=setTimeout(()=>{
         if (!start) return;
@@ -210,7 +232,7 @@ export class Atlas {
     };
     this.vectorTimer=setTimeout(fallback,12000);
     try {
-      const {createCanvasBasemap}=await import('./canvas-basemap.js?v=20261229.2');
+      const {createCanvasBasemap}=await import('./canvas-basemap.js?v=20261229.3');
       if(!active()) return;
       const layer=await createCanvasBasemap({style,attribution:vectorCredit});
       if(!active()) return;
@@ -271,22 +293,33 @@ export class Atlas {
   }
 
   isOverview(box=this.viewport().box) {
-    return this.payload.levels.length===1 && this.payload.levels[0]===0 &&
-      box[0]<=73.51 && box[2]>=135.08 && box[1]<=3.84 && box[3]>=53.56;
+    return covers(box,[73.51,3.84,135.08,53.56]);
+  }
+
+  hasOverlays() {
+    return !!(this.payload.enabled || this.selection || this.focused || this.junction);
   }
 
   separateOverview(box) {
     // Whole-region images, including the southern groups, should not be
     // combined with an unrelated provider's depiction of neighboring coasts.
-    return this.payload.levels.length===1 && this.payload.levels[0]===0 &&
-      box[0]<=109.46 && box[2]>=117.84 && box[1]<=3.84 && box[3]>=19.54;
+    return (this.isOverview(box) || covers(box,SOUTHERN_GROUPS)) && this.hasOverlays();
+  }
+
+  visiblePlaces(box,scale) {
+    if(!this.hasOverlays())return [];
+    const province=this.data.byID?.get('710000');
+    // Allow the key and city symbols together on narrow full-province fits.
+    // Cap the exception before they merge into a single mark on regional maps.
+    const fullProvince=province && covers(box,province.box) && scale<=3200;
+    const fullCountry=this.isOverview(box) && this.payload.enabled;
+    return (this.data.places??[]).filter(p=>contains(box,[p.lon,p.lat]) && p.minimum<=scale &&
+      (scale<=p.maximum || (p.rank && fullProvince) || (fullCountry && nationalLabels.has(p.name))));
   }
 
   centerTypes() {
-    if(this.payload.scope || this.measurement || !this.payload.lines.length)return 0;
-    const {box}=this.viewport(),scale=this.metersPerPixel();
-    return (this.data.places??[]).reduce((r,p)=>p.rank && contains(box,[p.lon,p.lat]) &&
-      p.minimum<=scale && scale<=p.maximum ? r|p.rank : r,0);
+    return this.visiblePlaces(this.viewport().box,this.metersPerPixel())
+      .reduce((r,p)=>r|(p.rank??0),0);
   }
 
   levelPlan(box,span) {
@@ -358,8 +391,10 @@ export class Atlas {
     const {box,point,span}=this.viewport();
     const {levels,coast}=this.levelPlan(box,span);
     const padded=[box[0]-(box[2]-box[0])*.09,box[1]-(box[3]-box[1])*.09,box[2]+(box[2]-box[0])*.09,box[3]+(box[3]-box[1])*.09];
-    const scoped=this.settings.parent&&this.settings.focusMode&&levels.some(level=>level!==0);
+    const complete=this.isOverview(box)||covers(box,SOUTHERN_GROUPS);
+    const scoped=!complete&&this.settings.parent&&this.settings.focusMode&&levels.some(level=>level!==0);
     try {
+      if(needsInset(box) && !this.insetPaths) this.prepareInset();
       const scope=scoped?await this.findScope(levels,point):null;
       if (generation!==this.generation) return;
       const scopeChildren=scope?(this.data.children.get(scope.parent.id)??[]).filter(r=>r.level===scope.level):null;
@@ -371,22 +406,28 @@ export class Atlas {
       if (generation!==this.generation) return;
       const sameTiers=visible.join(',')===this.payload.levels.join(',');
       const sameScope=scope?.parent.id===this.payload.scope?.parent.id;
-      this.payload={levels:visible,lines,labels:sameTiers&&sameScope?this.payload.labels:[],scope};
+      this.payload={levels:visible,lines,labels:sameTiers&&sameScope?this.payload.labels:[],scope,
+        enabled:levels.length>0,land:complete?this.payload.land:null};
       this.updateAttribution(visible);
       this.schedulePaint();
       this.events.onPlan(lines.filter(line=>line.paths.some(path=>overlaps(path.box,box))),scope,visible);
-      if (!this.settings.names && !this.namesHeld && !this.settings.fill && !this.separateOverview(box)) return;
+      const overview=this.separateOverview(box);
+      const needsShapes=this.settings.names || this.namesHeld || this.settings.fill;
+      if (!needsShapes && !overview) return;
       const hidden = new Set();
       if (levels.includes(4)) hidden.add('810000');
       if (levels.includes(5)) hidden.add('820000');
       if (levels.includes(6)||levels.includes(7)) hidden.add('710000');
-      let candidates=(scope ? (scopeChildren.length?scopeChildren:[scope.parent]) : this.data.candidates(visible,padded))
+      let candidates=!needsShapes?[]:(scope ? (scopeChildren.length?scopeChildren:[scope.parent]) : this.data.candidates(visible,padded))
         .filter(region=>overlaps(region.box,padded)&&(!hidden.has(region.id)||scope));
       candidates.sort((a,b)=>area(intersection(b.box,box))-area(intersection(a.box,box)));
       candidates=candidates.slice(0,this.settings.fill?180:85);
-      const groups=[...new Set(candidates.map(region=>region.group))];
+      // The capped name list or a manually chosen lower tier is not a land mask.
+      const provinces=overview?this.data.candidates([0],padded):[];
+      const groups=[...new Set([...provinces,...candidates].map(region=>region.group))];
       const fills=new Map(await Promise.all(groups.map(async group=>[group,await this.data.group(group)])));
       if (generation!==this.generation) return;
+      this.payload.land=provinces.map(region=>fills.get(region.group)?.get(region.id)).filter(Boolean);
       this.payload.labels=candidates.map(region=>({region,shape:fills.get(region.group)?.get(region.id)}));
       this.nextNamePlan=0;
       this.schedulePaint();
@@ -444,55 +485,133 @@ export class Atlas {
     this.drawOverlay(context,size,point,box);
   }
 
-  drawOffshore(context,size,point,box) {
-    const sites=this.data.places?.filter(p=>contains(box,[p.lon,p.lat]));
-    if(!sites?.length)return;
-    const scale=this.metersPerPixel();
-    const markers=sites.filter(p=>scale>=p.minimum&&scale<=p.maximum)
-      .map(p=>({...p,xy:point(p.lon,p.lat)}));
-    if(!markers.length)return;
-    const occupied=markers.map(({xy:[x,y]})=>[x-4,y-4,x+4,y+4]);
-    // The DOM controls float above the canvas. Try the other side of an island
-    // when the preferred annotation would otherwise be underneath a control.
+  async prepareInset() {
+    if(this.loadingInset) return;
+    this.loadingInset=true;
+    try {
+      const [hainan,guangdong]=await Promise.all(['460000','440000'].map(id=>this.data.geometry(this.data.byID.get(id))));
+      const dongsha=this.data.places.find(p=>p.name==='东沙群岛');
+      const east=guangdong.paths.filter(path=>inPolygon([path],[dongsha.lon,dongsha.lat]));
+      this.insetPaths=[...hainan.paths,...east];
+      this.schedulePaint();
+    } catch {
+      this.events.onStatus('南海诸岛附图加载失败，请检查网络');
+    } finally { this.loadingInset=false; }
+  }
+
+  obstacles(point) {
+    const occupied=[];
     const frame=this.element.getBoundingClientRect();
-    for (const el of this.element.parentElement.querySelectorAll(
-       '.legend-card,.map-tools,.sidebar,.leaflet-control-attribution,.measurement-card')) {
+    for (const el of this.element.parentElement.querySelectorAll(controlSelector)) {
       const rect=el.getBoundingClientRect();
       if(rect.width && rect.height)occupied.push([rect.left-frame.left-3,rect.top-frame.top-3,
         rect.right-frame.left+3,rect.bottom-frame.top+3]);
     }
+    for(const p of this.measurement?.points??[])occupied.push(around(point(p.lng,p.lat),14));
+    if(this.location)occupied.push(around(point(this.location.lon,this.location.lat),10));
+    return occupied;
+  }
+
+  insetPosition(size,point,occupied) {
+    const [w,s,e,n]=HAINAN_ISLAND;
+    const island=[...point(w,n),...point(e,s)];
+    let best,cost=Infinity;
+    // Test corners and the edges of floating controls before shrinking the card.
+    const max=size.x>740&&size.y>480?154:118;
+    for(const [width,height] of [[max,Math.round(max*1.42)],[104,148],[94,133],[106,96]]) {
+      const xs=[size.x-width-10,10],ys=[size.y-height-10,10];
+      for(const [l,t,r,b] of occupied) {
+        xs.push(l-width-3,r+3);ys.push(t-height-3,b+3);
+      }
+      for(const x of xs)for(const y of ys) {
+        if(x<5||y<5||x+width>size.x-5||y+height>size.y-5)continue;
+        const rect=[x,y,x+width,y+height];
+        const score=occupied.reduce((v,r)=>v+area(intersection(rect,r))*100,0)+area(intersection(rect,island));
+        if(!score)return rect;
+        if(score<cost){best=rect;cost=score;}
+      }
+    }
+    return best;
+  }
+
+  drawInset(context,rect,title) {
+    const [x,y,r,b]=rect,w=r-x,h=b-y;
+    const scale=(h-32)/(projected(1,0,3)[1]-projected(1,0,21.5)[1]);
+    const [cx,top]=projected(scale,113.25,21.5);
+    const project=(lon,lat)=>{
+      const [u,v]=projected(scale,lon,lat);
+      return [x+w/2+u-cx,y+22+v-top];
+    };
+    context.save();
+    context.beginPath();context.roundRect(x,y,w,h,10);
+    context.fillStyle='#eef7ff';context.fill();
+    context.lineWidth=1.2;context.strokeStyle='#92abc3';context.stroke();context.clip();
+    context.textAlign='center';context.textBaseline='middle';
+    context.fillStyle='#173b5c';context.font='700 12px sans-serif';context.fillText(title,x+w/2,y+13);
+    this.addPaths(context,this.insetPaths,project,null,true);
+    context.fillStyle='#fff';context.fill('evenodd');
+    context.strokeStyle='#6752cc';context.lineWidth=1.25;context.stroke();
+    // Only label offsets are schematic. Every leader terminates at the
+    // catalogued site, and no connecting maritime boundary is inferred.
+    const font=w>=140?11:9.5;
+    context.font=`600 ${font}px sans-serif`;
+    for(const {name,lon,lat} of this.data.places) {
+      if(!Object.hasOwn(insetLabels,name))continue;
+      const [px,py]=project(lon,lat),[u,v]=insetLabels[name];
+      const tx=x+w*u,ty=y+22+(h-32)*v;
+      context.beginPath();context.moveTo(px,py);context.lineTo(tx,ty);
+      context.strokeStyle='#426682';context.lineWidth=.8;context.stroke();
+      context.beginPath();context.arc(px,py,1.55,0,2*Math.PI);context.fillStyle='#294b74';context.fill();
+      context.lineWidth=2.6;context.strokeStyle='#fff';context.strokeText(name,tx,ty);
+      context.fillStyle='#173b5c';context.fillText(name,tx,ty);
+    }
+    context.restore();
+  }
+
+  drawOffshore(context,size,markers,scale,occupied) {
+    if(!markers.length)return;
+    const obstructions=occupied.slice();
+    for(const {xy} of markers)occupied.push(around(xy,4));
     const font=size.x>640 && size.y>500 ? 12:10.5, step=font+5;
     context.save();
     context.font=`600 ${font}px -apple-system,"PingFang SC","Microsoft YaHei",sans-serif`;
     context.textBaseline='middle';context.textAlign='left';context.fillStyle='#173b5c';
     context.setLineDash([]);context.lineJoin='round';
     for(const {name,side,rank,placement,xy:[x,y]} of markers){
-      if(rank){
-        const radius=rank===1?4:2.7;
+      const covered=obstructions.some(r=>contains(r,[x,y]));
+      if(rank && !covered){
+        const factor=Math.min(1,1270/scale);
+        const radius=(rank===1?4:2.7)*factor;
         context.beginPath();context.arc(x,y,radius,0,2*Math.PI);
-        context.fillStyle='white';context.fill();context.strokeStyle='#173b5c';context.lineWidth=1.3;context.stroke();
+        context.fillStyle='white';context.fill();context.strokeStyle='#173b5c';context.lineWidth=Math.max(.85,1.3*factor);context.stroke();
         context.fillStyle='#173b5c';
-        if(rank===1){context.beginPath();context.arc(x,y,1.65,0,2*Math.PI);context.fill();}
+        if(rank===1){context.beginPath();context.arc(x,y,1.65*factor,0,2*Math.PI);context.fill();}
+      } else if(!covered && ((scale>2300 && !name.endsWith('群岛')) || name==='东沙群岛')) {
+        context.beginPath();context.arc(x,y,1.7,0,2*Math.PI);
+        context.lineWidth=1;context.strokeStyle='#fff';context.stroke();
+        context.fillStyle='#173b5c';context.fill();
       }
       const title=name==='黄岩岛' && scale*(this.rulerWidth||38)<40000 ? '黄岩岛（民主礁）':name;
       const width=context.measureText(title).width;
-      const broad=scale>2300,indent=broad && name.endsWith('群岛')?18:10;
+      const broad=scale>2300,indent=broad && (name.endsWith('群岛')||name==='钓鱼岛')?18:10;
       const prefer=broad && ['赤尾屿','中沙群岛'].includes(name)?-step:0;
       const locked=placement==='northwest';
-      if(locked&&(width+indent+3>180||1.5*step+2>44))continue;
-      place:for(const direction of locked?[-1]:[side,-side]){
-        for(const dy of locked?[-step]:[prefer,0,-step,step,-step*2,step*2]){
-          const left=direction===1?x+indent:x-indent-width;
-          const rect=[left-2,y+dy-step/2,left+width+2,y+dy+step/2];
-          if(rect[0]<3||rect[1]<4||rect[2]>size.x-3||rect[3]>size.y-6
-             ||occupied.some(other=>overlaps(other,rect)))continue;
-          if(dy||indent>10){
-            context.lineWidth=.85;context.strokeStyle='#173b5cad';context.beginPath();
-            context.moveTo(x+direction*4,y);context.lineTo(x+direction*(indent-2),y+dy);context.stroke();
+      place:for(const gap of locked?[indent,18,24]:[indent,24,42,64]){
+        for(const direction of locked?[-1]:[side,-side]){
+          for(const dy of locked?[-step,-step*2]:[prefer,0,-step,step,-step*2,step*2,-step*3,step*3]){
+            if(locked&&(width+gap+3>180||Math.abs(dy)+step/2+2>44))continue;
+            const left=direction===1?x+gap:x-gap-width;
+            const rect=[left-2,y+dy-step/2,left+width+2,y+dy+step/2];
+            if(rect[0]<3||rect[1]<4||rect[2]>size.x-3||rect[3]>size.y-6
+               ||occupied.some(other=>overlaps(other,rect)))continue;
+            if(dy||gap>10){
+              context.lineWidth=.85;context.strokeStyle='#173b5cad';context.beginPath();
+              context.moveTo(x+direction*4,y);context.lineTo(x+direction*(gap-2),y+dy);context.stroke();
+            }
+            context.lineWidth=2.5;context.strokeStyle='#fffffff0';
+            context.strokeText(title,left,y+dy);context.fillText(title,left,y+dy);
+            occupied.push(rect);break place;
           }
-          context.lineWidth=2.5;context.strokeStyle='#fffffff0';
-          context.strokeText(title,left,y+dy);context.fillText(title,left,y+dy);
-          occupied.push(rect);break place;
         }
       }
     }
@@ -512,7 +631,7 @@ export class Atlas {
     if (this.separateOverview(box)) {
       context.fillStyle=this.baseName==='dark'?'#172940':'#edf4fc';
       context.fillRect(0,0,size.x,size.y);
-      for (const {shape} of labels) if (shape) drawFill(shape.paths,this.baseName==='dark'?'#2d475b':'#ffffff',1);
+      for (const shape of this.payload.land??[]) drawFill(shape.paths,this.baseName==='dark'?'#2d475b':'#ffffff',1);
     }
     if (this.settings.fill && !this.focused && !this.junction) {
       context.save();
@@ -525,12 +644,14 @@ export class Atlas {
     }
     if(this.junction) for(const [index,item] of this.junction.regions.entries()) drawFill(item.shape.paths,index?'#df872e':'#268ec2',.28);
     context.lineCap='round';context.lineJoin='round';
+    const nation=this.isOverview(box);
     for (const layer of lines) {
       const {width,dash,halo,haloWidth,color}=boundaryStroke(layer.level,layer.lower,this.settings);
+      const factor=nation ? (layer.level===0 ? .74 : layer.level===1 ? .49 : .36) : 1;
       this.addPaths(context,layer.paths,point,box);
       context.setLineDash(dash);
-      context.strokeStyle=halo;context.lineWidth=haloWidth;context.stroke();
-      context.strokeStyle=color;context.lineWidth=width;context.stroke();
+      context.strokeStyle=halo;context.lineWidth=haloWidth*factor;context.stroke();
+      context.strokeStyle=color;context.lineWidth=width*factor;context.stroke();
     }
     context.setLineDash([]);
     if(visibleSelection) {
@@ -543,8 +664,13 @@ export class Atlas {
       context.strokeStyle='white';context.lineWidth=6;context.stroke();
       context.strokeStyle='#e88a15';context.lineWidth=3.7;context.stroke();
     }
-    if(!scope && !this.junction && !this.measurement && lines.length) this.drawOffshore(context,size,point,box);
-    if(this.settings.names||this.namesHeld||this.junction) this.drawNames(context,size,point,box);
+    const scale=this.metersPerPixel();
+    const markers=this.visiblePlaces(box,scale).map(p=>({...p,xy:point(p.lon,p.lat)}));
+    const showInset=this.insetPaths && needsInset(box) && this.hasOverlays();
+    const showNames=this.settings.names||this.namesHeld||this.junction;
+    const occupied=markers.length||showInset||showNames?this.obstacles(point):[];
+    this.insetRect=showInset?this.insetPosition(size,point,occupied):null;
+    if(this.insetRect)occupied.push(this.insetRect);
     if(this.location) {
       const [x,y]=point(this.location.lon,this.location.lat);
       const [edge]=point(this.location.lon+this.location.accuracy/(111195*Math.cos(this.location.lat*Math.PI/180)),this.location.lat);
@@ -553,6 +679,13 @@ export class Atlas {
       context.beginPath();context.arc(x,y,7,0,Math.PI*2);context.fillStyle='#1878de';context.fill();context.strokeStyle='white';context.lineWidth=2.4;context.stroke();
     }
     if(this.measurement?.points.length) this.drawMeasurement(context,point);
+    this.drawOffshore(context,size,markers,scale,occupied);
+    if(showNames)this.drawNames(context,size,point,box,occupied,markers);
+    if(this.insetRect) {
+      const title=this.selectedID==='460000' || scope?.parent.id==='460000'?'海南省全图':'南海诸岛';
+      if(this.element.dataset.inset!==title)this.element.dataset.inset=title;
+      this.drawInset(context,this.insetRect,title);
+    } else if(this.element.dataset.inset)delete this.element.dataset.inset;
   }
 
   drawMeasurement(context,project) {
@@ -617,7 +750,7 @@ export class Atlas {
     for(const [id,state] of this.namePositions) if(!active.has(id)){state.target=null;state.next=null;}
   }
 
-  drawNames(context,size,point,box) {
+  drawNames(context,size,point,box,occupied,markers) {
     const limits={sparse:9,standard:30,dense:58};
     const labels=this.junction?this.junction.regions:this.payload.labels;
     const now=performance.now();
@@ -625,7 +758,7 @@ export class Atlas {
     const step=1-Math.exp(-elapsed/88);
     this.lastNameFrame=now;
     if(now>=(this.nextNamePlan??0)){this.planNames(labels,box);this.nextNamePlan=now+105;}
-    const occupied=[];
+    const limit=occupied.length+limits[this.settings.density];
     context.font='600 13px -apple-system, "PingFang SC", sans-serif';
     context.textAlign='center';context.textBaseline='middle';
     const inside=([x,y])=>x>25&&x<size.x-25&&y>20&&y<size.y-21;
@@ -648,7 +781,8 @@ export class Atlas {
         } else state.position=state.target;
       }
       const [x,y]=point(...state.position);
-      if(occupied.length>=limits[this.settings.density]||!inside([x,y])||state.alpha<.025) continue;
+      if(occupied.length>=limit||!inside([x,y])||state.alpha<.025) continue;
+      if(state.region.level===6 && markers.some(m=>m.rank&&m.name===state.region.name)) continue;
       const width=context.measureText(state.region.name).width+15;
       const pill=[x-width/2,y-10,x+width/2,y+10];
       if(occupied.some(b=>overlaps(b,pill))) continue;
@@ -678,7 +812,13 @@ export class Atlas {
     this.selection=null;
     this.selectedID=region?.id;
     if(!region){this.schedulePaint();return;}
-    if(move) this.fit(region.level===0 || ['460300','460302','460303'].includes(region.id) ? region.box : region.fit);
+    if(move) {
+      const box=region.level===0 || ['460300','460302','460303'].includes(region.id) ? region.box : region.fit;
+      // Include the northernmost group in the full-province camera, while
+      // retaining its real Guangdong geometry and administrative affiliation.
+      if(['460000','460300'].includes(region.id))this.fit([...box.slice(0,3),DONGSHA_NORTH]);
+      else this.fit(box);
+    }
     const shape=await this.data.geometry(region);
     if(shape&&this.selectedID===region.id) this.selection={region,shape,point};
     this.schedulePaint();
