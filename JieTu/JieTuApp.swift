@@ -857,11 +857,27 @@ private struct MapSettings: View {
             Section("关于") {
                 NavigationLink("设置项说明") { MapSettingsHelp() }
                 NavigationLink("数据来源") { DataSourcesList() }
+                projectLink("GitHub", destination: URL(string: "https://github.com/herobrinein/JieTu")!)
+                projectLink("Gitee", destination: URL(string: "https://gitee.com/herobrinein/JieTu")!)
                 if let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String {
                     LabeledContent("版本", value: version)
                 }
             }
         }
+    }
+
+    private func projectLink(_ title: String, destination: URL) -> some View {
+        Link(destination: destination) {
+            HStack {
+                Text(verbatim: title)
+                Spacer()
+                Image(systemName: "arrow.up.right")
+                    .font(.footnote.weight(.semibold))
+                    .accessibilityHidden(true)
+            }
+            .contentShape(Rectangle())
+        }
+        .accessibilityHint("打开界图的项目仓库")
     }
 }
 
