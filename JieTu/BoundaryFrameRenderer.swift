@@ -55,6 +55,12 @@ final class BoundaryFrameRenderer: @unchecked Sendable {
         let lineStyle: LowerBoundaryStyle?
         let haloWidth: CGFloat
         let haloColor: CGColor
+
+        func scaled(by factor: CGFloat) -> Self {
+            guard factor < 1 else { return self }
+            return Self(geometry: geometry, ranges: ranges, color: color, width: width * factor,
+                        lineStyle: lineStyle, haloWidth: haloWidth * factor, haloColor: haloColor)
+        }
     }
 
     private struct DrawList {
@@ -227,7 +233,9 @@ final class BoundaryFrameRenderer: @unchecked Sendable {
         }
         guard let frame else { return }
         autoreleasepool {
-            let batches = batches(for: frame)
+            // Keep the spatial cache independent of the live zoom-dependent stroke width.
+            let style = BoundaryOverview(transform: frame.transform, size: frame.size, plan: frame.plan)
+            let batches = batches(for: frame).map { $0.scaled(by: style.widthFactor) }
             let stillUseful = lock.withLock {
                 requests.current.map { frame.isNear($0, tolerance: 88, scaleTolerance: 0.35) } ?? false
             }
@@ -389,7 +397,13 @@ final class BoundaryFrameRenderer: @unchecked Sendable {
                                  color: CGColor(red: 1, green: 0.58, blue: 0, alpha: 1), width: 3.2, lineStyle: nil,
                                  haloWidth: 4.65, haloColor: CGColor(gray: 1, alpha: 0.88)))
         }
-        stroke(batches, transform: transform, bounds: inset, in: context)
+        let style = BoundaryOverview(transform: transform, size: bounds.size, plan: plan)
+        context.saveGState()
+        context.setAlpha(style.opacity)
+        context.beginTransparencyLayer(auxiliaryInfo: nil)
+        stroke(batches.map { $0.scaled(by: style.widthFactor) }, transform: transform, bounds: inset, in: context)
+        context.endTransparencyLayer()
+        context.restoreGState()
     }
 
     private struct MetalPass {

@@ -89,6 +89,20 @@ struct BoundaryZoom: Equatable {
     // Frame the entire bundled dataset, including the detached island groups.
     static let nationalExtent = GeographicBounds(west: 73.0, east: 135.5,
                                                  south: 3.3, north: 54.1).mapRect
+    // Camera context only. Dongsha is a detached Guangdong component, not
+    // part of the selected province or city and never added to its outline.
+    static let southernIslands = GeographicBounds(west: 108.61457, east: 117.84186, south: 3.83790, north: 20.71061).mapRect
+
+    static func searchExtent(for region: AdministrativeRegion) -> MKMapRect {
+        let full = region.level == .province || ["460300", "460302", "460303"].contains(region.id)
+        var bounds = (full ? region.geometryBounds : region.bounds).mapRect
+        if region.id == "460000" || region.id == "460300" {
+            let north = min(bounds.minY, southernIslands.minY)
+            bounds = MKMapRect(x: bounds.minX, y: north, width: bounds.width, height: bounds.maxY - north)
+        }
+        return bounds
+    }
+
     private(set) var automaticLevel: BoundaryLevel = .province
     private(set) var showsContinents = false
     private(set) var showsTownships = false
