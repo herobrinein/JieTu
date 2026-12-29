@@ -1,5 +1,5 @@
-import {LEVELS, PARENT, FILL, colorFor, boundaryStroke, overlaps, contains, area, intersection, inPolygon} from './data.js?v=20261229.3';
-import {distanceBetween, measureLine} from './distance.js?v=20261229.3';
+import {LEVELS, PARENT, FILL, colorFor, boundaryStroke, overlaps, contains, area, intersection, inPolygon} from './data.js?v=20261229.4';
+import {distanceBetween, measureLine} from './distance.js?v=20261229.4';
 
 const NATIONAL = [[3.3,73.0],[54.1,135.5]];
 // Bounds of the main island path in 460000. Used only to test visibility.
@@ -232,7 +232,7 @@ export class Atlas {
     };
     this.vectorTimer=setTimeout(fallback,12000);
     try {
-      const {createCanvasBasemap}=await import('./canvas-basemap.js?v=20261229.3');
+      const {createCanvasBasemap}=await import('./canvas-basemap.js?v=20261229.4');
       if(!active()) return;
       const layer=await createCanvasBasemap({style,attribution:vectorCredit});
       if(!active()) return;
