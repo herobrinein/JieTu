@@ -18,7 +18,9 @@ const style = {
 };
 
 // JieTu draws its own administrative boundaries over the same WGS 84 camera.
-style.layers = style.layers.filter(layer => layer["source-layer"] !== "boundaries");
+// Country / regional rank and boundaries must not leak back from the tile provider.
+style.layers = style.layers.filter(layer => layer["source-layer"] !== "boundaries" &&
+    !["places_country", "places_region"].includes(layer.id));
 if (theme === "white") {
     style.layers = style.layers.filter(layer => !["pois", "buildings"].includes(layer["source-layer"]));
 }

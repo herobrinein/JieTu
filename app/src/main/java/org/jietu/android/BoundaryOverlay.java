@@ -6,6 +6,8 @@ import android.graphics.drawable.Drawable;
 import org.maplibre.android.geometry.LatLng;
 import org.maplibre.android.maps.Style;
 import org.maplibre.android.style.expressions.Expression;
+import org.maplibre.android.style.layers.BackgroundLayer;
+import org.maplibre.android.geometry.LatLngBounds;
 import org.maplibre.android.style.layers.CircleLayer;
 import org.maplibre.android.style.layers.FillLayer;
 import org.maplibre.android.style.layers.LineLayer;
@@ -18,6 +20,7 @@ import org.maplibre.geojson.LineString;
 import org.maplibre.geojson.Point;
 
 import java.util.ArrayList;
+import java.util.BitSet;
 import java.util.List;
 import java.util.Set;
 
@@ -43,12 +46,38 @@ final class BoundaryOverlay {
     private final GeoJsonSource measurement = new GeoJsonSource("measurement");
     private final GeoJsonSource location = new GeoJsonSource("my-location");
     private final GeoJsonSource mapPoint = new GeoJsonSource("selected-map-point");
-    private static final String[] BASE_LABELS = {"places_subplace", "places_region", "places_locality"};
-    private static final String[][] BASE_KINDS = {{"neighbourhood", "macrohood"}, {"region"}, {"locality"}};
+    private static final String[] BASE_LABELS = {"places_subplace", "places_locality"};
+    private final BackgroundLayer overview = new BackgroundLayer("jietu-overview");
+    private boolean overviewVisible;
+    private static final String[][] BASE_KINDS = {{"neighbourhood", "macrohood"}, {"locality"}};
 
-    BoundaryOverlay(Style style, Drawable mapPin) {
+    private record Island(String name, double lon, double lat, int min, int max, int side, int rank, boolean northwest) {}
+    private final List<Island> islands = new ArrayList<>();
+    private final GeoJsonSource offshore = new GeoJsonSource("offshore-labels");
+    // The first two flags control label layout, not island visibility.
+    private static final int SITE_BITS = 2;
+    private BitSet previousSubset;
+    private final BitSet nextSubset = new BitSet();
+    private boolean hideOffshore;
+    private double metersPerPoint, calibratedMeters;
+
+    BoundaryOverlay(Style style, Drawable mapPin, String placeLabels) {
         this.style = style;
+        // Above the basemap but below all JieTu layers, including the location dot.
+        style.addLayer(overview.withProperties(visibility(NONE), backgroundColor(0xffedf4fc)));
         style.addSource(edges);
+        style.addSource(offshore);
+        try {
+            var records = new org.json.JSONArray(placeLabels);
+            for (int i = 0; i < records.length(); i++) {
+                var site = records.getJSONObject(i);
+                islands.add(new Island(site.getString("name"), site.getDouble("lon"),
+                    site.getDouble("lat"), site.getInt("minimum"), site.getInt("maximum"), site.getInt("side"), site.optInt("rank"),
+                    "northwest".equals(site.optString("placement"))));
+            }
+        } catch (org.json.JSONException error) {
+            throw new IllegalArgumentException("Invalid bundled place names", error);
+        }
         style.addSource(areas);
         style.addSource(names);
         style.addSource(selection);
@@ -86,6 +115,17 @@ final class BoundaryOverlay {
             .withFilter(eq(geometryType(), literal("LineString")))
             .withProperties(lineColor(0xfff54c00), lineWidth(5f), lineCap(LINE_CAP_ROUND)));
 
+        style.addLayer(new CircleLayer("center-rings", offshore.getId())
+            .withFilter(gt(get("rank"),literal(0)))
+            .withProperties(circleColor(Color.WHITE), circleStrokeColor(0xff143c60), circleStrokeWidth(1.25f),
+                circleRadius(switchCase(eq(get("rank"),literal(1)),literal(3.8f),literal(2.6f)))));
+        style.addLayer(new CircleLayer("center-core", offshore.getId())
+            .withFilter(eq(get("rank"),literal(1)))
+            .withProperties(circleRadius(1.8f), circleColor(0xff143c60)));
+        style.addLayer(new SymbolLayer("offshore-names", offshore.getId())
+            .withProperties(textField(get("name")), textFont(new String[]{"Noto Sans Medium"}),
+                textSize(11f), textColor(0xff143c60), textHaloColor(Color.WHITE), textHaloWidth(1.5f),
+                textAnchor(get("anchor")), textRadialOffset(.9f), textMaxWidth(18f), textPadding(1f)));
         style.addLayer(new SymbolLayer("area-names", names.getId())
             .withProperties(textField(get("name")), textFont(new String[]{"Noto Sans Medium"}),
                 textSize(13f), textHaloWidth(1.6f), textPadding(3f)));
@@ -123,10 +163,78 @@ final class BoundaryOverlay {
         names.setGeoJson(frame.names());
         applyAppearance(options);
         deduplicateNames(frame.labelNames());
+        hideOffshore = frame.levels().isEmpty() || frame.focusParent() != null;
+        updateIslandLabels(metersPerPoint, calibratedMeters);
+    }
+
+    // Name anchors are never exposed to the point picker or distance tool.
+    void updateIslandLabels(double scale, double rulerDistance) {
+        metersPerPoint = scale;
+        calibratedMeters = rulerDistance;
+        nextSubset.clear();
+        nextSubset.set(0, rulerDistance < 40_000);
+        nextSubset.set(1, scale > 2300);
+        if (!hideOffshore && scale > 0) {
+            for (int i = 0; i < islands.size(); i++) {
+                Island point = islands.get(i);
+                if (scale >= point.min && scale <= point.max) nextSubset.set(SITE_BITS + i);
+            }
+        }
+        if (nextSubset.equals(previousSubset)) return;
+        previousSubset = (BitSet) nextSubset.clone();
+        List<Feature> names = new ArrayList<>();
+        for (int i = 0; i < islands.size(); i++) {
+            if (!nextSubset.get(SITE_BITS + i)) continue;
+            Island site = islands.get(i);
+            Feature mark = Feature.fromGeometry(Point.fromLngLat(site.lon, site.lat));
+            String name = site.name.equals("黄岩岛") && rulerDistance < 40_000 ? "黄岩岛（民主礁）" : site.name;
+            mark.addStringProperty("name", name);
+            mark.addNumberProperty("rank", site.rank);
+            String anchor = site.side > 0 ? "left" : "right";
+            if (scale > 2300) {
+                anchor = switch (site.name) {
+                    case "赤尾屿", "中沙群岛" -> "bottom-left";
+                    case "钓鱼岛", "黄岩岛" -> "top-left";
+                    default -> anchor;
+                };
+            }
+            if (site.rank != 0) {
+                anchor = switch (site.name) {
+                    case "台北市" -> "bottom-left";
+                    case "新北市" -> "bottom-right";
+                    case "桃园市" -> "top-right";
+                    default -> anchor;
+                };
+            }
+            if (site.northwest) anchor = "bottom-right";
+            mark.addStringProperty("anchor",anchor);
+            names.add(mark);
+        }
+        offshore.setGeoJson(FeatureCollection.fromFeatures(names));
+    }
+
+    int centerRanks(LatLngBounds visible) {
+        int result = 0;
+        if (hideOffshore || previousSubset == null) return result;
+        for (int i = 0; i < islands.size(); i++) {
+            Island point = islands.get(i);
+            if (point.rank != 0 && previousSubset.get(SITE_BITS + i)
+                && visible.getLatNorth() >= point.lat && visible.getLatSouth() <= point.lat
+                && visible.getLonWest() <= point.lon && visible.getLonEast() >= point.lon)
+                result |= point.rank;
+        }
+        return result;
+    }
+
+    void showOverview(boolean visible) {
+        if (visible == overviewVisible) return;
+        overviewVisible = visible;
+        overview.setProperties(visibility(visible ? VISIBLE : NONE));
     }
 
     void applyAppearance(MapPreferences options) {
         boolean dark = options.theme() == 2;
+        overview.setProperties(backgroundColor(dark ? 0xff172940 : 0xffedf4fc));
         Expression.Stop[] palette = new Expression.Stop[COLORS.length];
         for (int i = 0; i < palette.length; i++) palette[i] = stop(i, color(tint(i, dark, options.contrast())));
         Expression edgeColor = match(get("level"), color(COLORS[0]), palette);

@@ -1,30 +1,48 @@
 {
+  "type": "jietu-map-data-v2",
   "download": "https://github.com/herobrinein/JieTu/releases/download/v1.0/JieTu-Android-1.0-Debug.apk",
   "files": [
     {
-      "archivePath": "assets/maps/regions.sqlite",
-      "destination": "app/src/main/assets/maps/regions.sqlite",
-      "sha256": "b0e4a8d72ae2eb250e365f0b465bc50b9c4632e26d08d8d3231ff110ece701e7"
-    },
-    {
-      "archivePath": "assets/maps/world-low.pmtiles",
-      "destination": "app/src/main/assets/maps/world-low.pmtiles",
-      "sha256": "8b11d945c1c491414bd8eb450fec5946dfaae8d100f7e4f0488048f4b04700b7"
-    },
-    {
-      "archivePath": "assets/maps/overview.pmtiles",
-      "destination": "app/src/main/assets/maps/overview.pmtiles",
-      "sha256": "a474076ad522a96078c15d0389329cc0636cc3660989acff2674cd346a43518e"
+      "archivePath": "assets/maps/PlaceLabels.json",
+      "destination": "app/src/main/assets/maps/PlaceLabels.json",
+      "size": 3600,
+      "sha256": "be493ae0f75714619ec348df9ce44052bc765c2496d8ca2f56aea9b2ca09c258"
     },
     {
       "archivePath": "assets/maps/fuzhou-detail.pmtiles",
       "destination": "app/src/main/assets/maps/fuzhou-detail.pmtiles",
-      "sha256": "1b73f0b9be04a27d58110fdf371ca6e87bf59f391586f768cdbc742b3a7de06c"
+      "size": 81319833,
+      "sha256": "1b9034265126fe8c22f590a8e4ad512800cd07556adafcd0a2f51e3309fd255a"
+    },
+    {
+      "archivePath": "assets/maps/overview.pmtiles",
+      "destination": "app/src/main/assets/maps/overview.pmtiles",
+      "size": 78188944,
+      "sha256": "92defc2c6f7feaef7e0b18141c597a04f619f24ca0823b6a85870ce0d8279645"
+    },
+    {
+      "archivePath": "assets/maps/regions.size",
+      "destination": "app/src/main/assets/maps/regions.size",
+      "size": 9,
+      "sha256": "24e93efd3238f1da3262960311cdcad9fe318f5c6082d71ea9bb4c85bfbfcd03"
+    },
+    {
+      "archivePath": "assets/maps/regions.sqlite",
+      "destination": "app/src/main/assets/maps/regions.sqlite",
+      "size": 294150144,
+      "sha256": "688c651e053afcae036acc71d5b5786f6244bd0bc27e63af02191afabec64d9a"
     },
     {
       "archivePath": "assets/maps/sansha-detail.pmtiles",
       "destination": "app/src/main/assets/maps/sansha-detail.pmtiles",
-      "sha256": "8c8cdbbea4bf3a6f8b95b42c2acbf38602a4f291a9298c8ff80755d55ac3caa9"
+      "size": 20828581,
+      "sha256": "0f8c2472724091283143f0da1efdfd4f5582e9ba5d22491faac41daec416c9ec"
+    },
+    {
+      "archivePath": "assets/maps/world-low.pmtiles",
+      "destination": "app/src/main/assets/maps/world-low.pmtiles",
+      "size": 5290366,
+      "sha256": "6ecd05c2a9d63b4034e42aa3a9789cfea817c101d30f0f75fe731aa52c647449"
     }
   ]
 }

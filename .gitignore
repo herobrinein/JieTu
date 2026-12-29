@@ -7,3 +7,5 @@
 /app/src/main/assets/maps/overview.pmtiles
 /app/src/main/assets/maps/fuzhou-detail.pmtiles
 /app/src/main/assets/maps/sansha-detail.pmtiles
+/app/src/main/assets/maps/PlaceLabels.json
+__pycache__/

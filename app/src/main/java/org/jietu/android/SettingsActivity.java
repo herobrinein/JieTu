@@ -21,7 +21,12 @@ import java.util.function.IntConsumer;
 public final class SettingsActivity extends Activity {
     static final String PREFERENCES = "MapActivity";
     static final String SOURCES =
-        "底图\nProtomaps 2026-12-01 · © OpenStreetMap 贡献者（ODbL）与 Natural Earth。全国可离线浏览。福州和福清含街道详图，三沙及近海含岛礁底图。\n\n"
+        "区划资料与对照\n区划界线和地名供浏览参考，不能用于定界。港澳行政区域包含海域，澳门堂区和填海区另作地方分区。核对行政区域请查阅相应的批准图。\n\n"
+        + "中国地图（外交部）\nhttps://www.mfa.gov.cn/web/ziliao_674904/zgdt/\n\n"
+        + "钓鱼岛及部分附属岛屿公布坐标\nhttps://www.fmprc.gov.cn/diaoyudao/chn/zrhj/201510/t20151009_8520998.htm\n\n"
+        + "香港特别行政区行政区域图\nhttps://www.hmo.gov.cn/2026/08/21/ARTIQs4UPhwNh2jSc65woA4v260821.shtml\n\n"
+        + "澳门特别行政区行政区域图\nhttps://www.hmo.gov.cn/2026/08/21/ARTILryBdEqoiIjAxVYDoRr1260821.shtml\n\n"
+        + "底图\nProtomaps 2026-12-01 · © OpenStreetMap 贡献者（ODbL）与 Natural Earth。全国可离线浏览。福州和福清含街道详图，三沙及近海含岛礁底图。\n\n"
         + "省、市、县界线\nCTAmap v2.0（CC BY 4.0），对应 2025 年末区划。doi.org/10.5281/zenodo.22179207\n\n"
         + "乡镇街道、香港与澳门\n采用 OpenStreetMap 2026-11-30 快照，街镇沿用界图整理的区县归属与裁切数据。\n\n"
         + "台湾地区现行地方区划\n采用国土测绘中心 2025-03-18 版县市及乡镇市区图资。";

@@ -2,13 +2,10 @@ package org.jietu.android;
 
 import android.app.Activity;
 import android.app.AlertDialog;
-import android.content.ClipData;
-import android.content.Intent;
 import android.content.SharedPreferences;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Paint;
-import android.net.Uri;
 import android.text.Editable;
 import android.text.TextWatcher;
 import android.widget.ArrayAdapter;
@@ -17,16 +14,12 @@ import android.widget.LinearLayout;
 import android.widget.ListView;
 import android.widget.Toast;
 
-import androidx.core.content.FileProvider;
 
 import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 import org.maplibre.android.camera.CameraPosition;
 
-import java.io.File;
-import java.io.FileOutputStream;
-import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -51,6 +44,15 @@ final class MapLibrary {
         LinearLayout view = form();
         EditText field = input("地名、拼音或区划代码", "");
         field.setSingleLine(true);
+        field.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH
+            | android.view.inputmethod.EditorInfo.IME_FLAG_NO_FULLSCREEN
+            | android.view.inputmethod.EditorInfo.IME_FLAG_NO_EXTRACT_UI);
+        field.setOnEditorActionListener((v, actionId, event) -> {
+            if (actionId != android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH) return false;
+            var input = activity.getSystemService(android.view.inputmethod.InputMethodManager.class);
+            if (input != null) input.hideSoftInputFromWindow(v.getWindowToken(), 0);
+            return true;
+        });
         view.addView(field);
         ListView list = new ListView(activity);
         view.addView(list, new LinearLayout.LayoutParams(-1, dp(285)));
@@ -194,46 +196,35 @@ final class MapLibrary {
             }).setNegativeButton("关闭", null).show();
     }
 
-    void share(Bitmap snapshot, String legend, String scale) {
+    void preview(Bitmap snapshot, String legend, String scale) {
         if (snapshot == null) {
             message("无法生成地图图片", "请等待地图加载完成。");
             return;
         }
-        Bitmap result = snapshot.copy(Bitmap.Config.ARGB_8888, true);
-        if (result == null) return;
+        // The footer has its own pixels. No part of the map is painted over.
+        int width = snapshot.getWidth(), height = snapshot.getHeight();
+        float unit = Math.min(width, height) / 410f;
+        String[] labels = (legend + "\n" + scale + "\n区划示意 · 仅供参考"
+            + "\nCTAmap · NLSC · © OpenStreetMap · Protomaps").split("\n");
+        int footer = (int) Math.ceil((18 * labels.length + 18) * unit);
+        Bitmap result = Bitmap.createBitmap(width, height + footer, Bitmap.Config.ARGB_8888);
         Canvas canvas = new Canvas(result);
+        canvas.drawColor(0xffffffff);
+        canvas.drawBitmap(snapshot, 0, 0, null);
         Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        float unit = Math.max(1, result.getWidth() / 410f);
-        String[] labels = (legend + "\n" + scale + "\n© OpenStreetMap  ·  Protomaps").split("\n");
-        float height = (17 * labels.length + 15) * unit;
-        float left = 13 * unit;
-        float top = result.getHeight() - height - left;
-        paint.setTextSize(13 * unit);
-        float boxWidth = 0;
-        for (String line : labels) boxWidth = Math.max(boxWidth, paint.measureText(line));
-        paint.setColor(0xf2ffffff);
-        canvas.drawRoundRect(left, top, left + boxWidth + 20 * unit, top + height, 10 * unit, 10 * unit, paint);
         paint.setColor(0xff123433);
-        for (int i = 0; i < labels.length; i++) canvas.drawText(labels[i], left + 10 * unit,
-            top + (15 + 17 * i) * unit, paint);
-        File directory = new File(activity.getCacheDir(), "shared-maps");
-        if (!directory.isDirectory() && !directory.mkdirs()) {
-            message("无法生成地图图片", "请检查可用存储空间。");
-            return;
+        for (int i = 0; i < labels.length; i++) {
+            paint.setTextSize((i == labels.length - 1 ? 11 : 13) * unit);
+            float available = width - 26 * unit;
+            float length = paint.measureText(labels[i]);
+            if (length > available) paint.setTextSize(paint.getTextSize() * available / length);
+            canvas.drawText(labels[i], 13 * unit, height + (22 + 18 * i) * unit, paint);
         }
-        try {
-            File file = File.createTempFile("JieTu-", ".png", directory);
-            try (FileOutputStream stream = new FileOutputStream(file)) {
-                if (!result.compress(Bitmap.CompressFormat.PNG, 100, stream)) throw new IOException("PNG encoding failed");
-            }
-            Uri uri = FileProvider.getUriForFile(activity, activity.getPackageName() + ".maps", file);
-            Intent share = new Intent(Intent.ACTION_SEND).setType("image/png").putExtra(Intent.EXTRA_STREAM, uri)
-                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-            share.setClipData(ClipData.newUri(activity.getContentResolver(), "界图", uri));
-            activity.startActivity(Intent.createChooser(share, "分享地图图片"));
-        } catch (IOException error) {
-            message("无法生成地图图片", "请检查可用存储空间。");
-        }
+        android.widget.ImageView image = new android.widget.ImageView(activity);
+        image.setImageBitmap(result);
+        image.setAdjustViewBounds(true);
+        image.setContentDescription("地图预览与独立图例");
+        new AlertDialog.Builder(activity).setView(image).setPositiveButton("关闭", null).show();
     }
 
     private List<JSONObject> items(String key) {

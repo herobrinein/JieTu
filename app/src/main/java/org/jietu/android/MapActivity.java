@@ -58,7 +58,7 @@ public final class MapActivity extends Activity {
     private static final String MAP_POINT_LONGITUDE = "map-point-longitude";
     private static final LatLng FUZHOU = new LatLng(26.0768, 119.3002);
     private static final LatLng HAIKOU = new LatLng(25.687942, 119.461221);
-    private static final LatLngBounds NATIONAL_VIEW = LatLngBounds.from(54.1, 135.3, 3.7, 73.3);
+    private static final LatLngBounds NATIONAL_VIEW = LatLngBounds.from(54.1, 135.5, 3.3, 73.0);
 
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
     private final List<LatLng> measurePoints = new ArrayList<>(2);
@@ -76,6 +76,7 @@ public final class MapActivity extends Activity {
     private OfflineMap.Assets assets;
     private MapPreferences preferences;
     private RegionStore.Frame frame;
+    private int centerRanks;
     private RegionStore.Request lastRequest;
     private RegionStore.Region selected;
     private Feature selectedShape;
@@ -240,7 +241,7 @@ public final class MapActivity extends Activity {
         styleLoading = true;
         overlay = null;
         map.setStyle(new Style.Builder().fromJson(assets.style(theme, basemap)), style -> {
-            overlay = new BoundaryOverlay(style, getDrawable(R.drawable.ic_map_pin));
+            overlay = new BoundaryOverlay(style, getDrawable(R.drawable.ic_map_pin), assets.placeLabels());
             styleLoading = false;
             activeBasemap = basemap;
             styleTheme = theme;
@@ -268,6 +269,16 @@ public final class MapActivity extends Activity {
         if (camera.target == null) return;
         LatLngBounds visible = map.getProjection().getVisibleRegion().latLngBounds;
         int level = preferences.level(camera.zoom);
+        // Don't show a second set of foreign shorelines on the province overview.
+        boolean fullSouth = visible.getLatSouth() <= 3.84 && visible.getLatNorth() >= 19.53
+            && visible.getLonWest() <= 109.46 && (visible.getLonEast() >= 117.84
+                || visible.getLonEast() < visible.getLonWest());
+        overlay.showOverview(level == 0 && fullSouth);
+        int ranks = overlay.centerRanks(visible);
+        if (centerRanks != ranks) {
+            centerRanks = ranks;
+            if (frame != null) refreshLegend();
+        }
         if (!force && lastRequest != null && level == lastRequest.level() &&
             Math.abs(lastRequest.zoom() - camera.zoom) < .70 && contains(lastRequest.window(), visible)) return;
         if (preparingFrame) {
@@ -302,6 +313,7 @@ public final class MapActivity extends Activity {
                         dismissRegion();
                     frame = ready;
                     overlay.render(ready, options);
+                    centerRanks = overlay.centerRanks(map.getProjection().getVisibleRegion().latLngBounds);
                     refreshLegend();
                 }
                 if (frameDirty) {
@@ -328,7 +340,6 @@ public final class MapActivity extends Activity {
         TextView title = label("界图", 21, INK);
         title.setTypeface(null, Typeface.BOLD);
         badge.addView(title);
-        badge.addView(label("离线地图", 11, MUTED));
         top.addView(badge);
         top.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1));
         TextView locate = button("定位", ignored -> locate());
@@ -472,7 +483,7 @@ public final class MapActivity extends Activity {
         menu.getMenu().add(0, 9, 5, "收藏当前视角");
         menu.getMenu().add(0, 10, 6, "收藏的地图视角");
         menu.getMenu().add(0, 11, 7, "收藏的区划");
-        menu.getMenu().add(0, 12, 8, "分享地图图片");
+        menu.getMenu().add(0, 12, 8, "预览地图图片");
         menu.getMenu().add(0, 8, 9, "数据来源");
         menu.setOnMenuItemClickListener(item -> {
             switch (item.getItemId()) {
@@ -480,13 +491,15 @@ public final class MapActivity extends Activity {
                 case 2 -> jump(HAIKOU, 12.1);
                 case 3 -> {
                     if (map != null) {
-                        if (preferences.layer() == MapPreferences.HIDDEN || preferences.layer() == 3) {
+                        if (preferences.layer() != MapPreferences.AUTO && preferences.layer() != 0) {
                             getPreferences(0).edit().putInt("layer", MapPreferences.AUTO).apply();
                             syncPreferences();
                         }
                         dismissRegion();
                         setMapPoint(null);
-                        map.animateCamera(CameraUpdateFactory.newLatLngBounds(NATIONAL_VIEW, dp(13)), 390);
+                        focusShape = null;
+                        if (overlay != null) overlay.focus(null);
+                        map.animateCamera(CameraUpdateFactory.newLatLngBounds(NATIONAL_VIEW, dp(20), dp(50), dp(20), dp(46)), 390);
                     }
                 }
                 case 4 -> chooseLayer();
@@ -512,7 +525,7 @@ public final class MapActivity extends Activity {
                 });
                 case 11 -> library.favorites(this::showRegionByCode);
                 case 12 -> {
-                    if (overlay != null) map.snapshot(bitmap -> library.share(bitmap, levelText.getText().toString(),
+                    if (overlay != null) map.snapshot(bitmap -> library.preview(bitmap, levelText.getText().toString(),
                         scaleText.getText().toString()));
                 }
             }
@@ -561,6 +574,8 @@ public final class MapActivity extends Activity {
             for (int level : frame.levels()) current.add(MapPreferences.LEVELS[level] + "界线");
             if (current.size() == 1) rows.add(current.get(0));
             String caption = current.size() == 1 ? String.join(" · ", rows) : String.join("\n", current);
+            if ((centerRanks & 1) != 0) caption += "\n◎ 省级行政中心";
+            if ((centerRanks & 2) != 0) caption += "\n○ 地级行政中心";
             if (frame.focusName() != null) caption += "\n仅显示" + frame.focusName();
             levelText.setText(caption);
             levelText.setTextColor(BoundaryOverlay.COLORS[frame.levels().get(0)]);
@@ -628,10 +643,11 @@ public final class MapActivity extends Activity {
             case 2, 4, 5 -> 10.6;
             default -> 12.35;
         };
-        if ("460300".equals(region.code())) {
+        if (region.level() == 0 || "460300".equals(region.code())
+            || "460302".equals(region.code()) || "460303".equals(region.code())) {
             dismissRegion();
             setMapPoint(null);
-            map.animateCamera(CameraUpdateFactory.newLatLngBounds(region.extent(), dp(48)), 390);
+            map.animateCamera(CameraUpdateFactory.newLatLngBounds(region.extent(), dp(30), dp(76), dp(50), dp(104)), 390);
         } else {
             jump(region.anchor(), zoom);
         }
@@ -714,6 +730,7 @@ public final class MapActivity extends Activity {
         LatLng right = map.getProjection().fromScreenLocation(new PointF(x + half, y));
         double meters = left.distanceTo(right);
         if (!Double.isFinite(meters) || meters <= 0) return;
+        if (overlay != null) overlay.updateIslandLabels(meters * getResources().getDisplayMetrics().density / rulerPixels, meters);
         boolean kilometers = meters >= 1000;
         double length = kilometers ? meters / 1000 : meters;
         scaleNumber.setMaximumFractionDigits(length < 10 ? 2 : length < 100 ? 1 : 0);

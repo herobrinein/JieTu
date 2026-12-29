@@ -45,7 +45,7 @@ final class OfflineMap {
         }
     }
 
-    record Assets(File regions, File overview, File world, File fuzhou, File sansha, String[] styles) {
+    record Assets(File regions, File overview, File world, File fuzhou, File sansha, String[] styles, String placeLabels) {
         String style(int theme, Basemap basemap) {
             File archive = switch (basemap) {
                 case WORLD -> world;
@@ -61,14 +61,27 @@ final class OfflineMap {
         String[] styles = new String[STYLE_ASSETS.length];
         for (int i = 0; i < styles.length; i++) styles[i] = readText(context, "maps/" + STYLE_ASSETS[i]);
         long dataSize = Long.parseLong(readText(context, "maps/regions.size").trim());
-        Assets assets = new Assets(unpack(context, "regions.sqlite", "regions-v2.sqlite", dataSize),
-            unpack(context, "overview.pmtiles", "overview-03.pmtiles", 0),
-            unpack(context, "world-low.pmtiles", "world-low-03.pmtiles", 0),
-            unpack(context, "fuzhou-detail.pmtiles", "fuzhou-detail-02.pmtiles", 0),
-            unpack(context, "sansha-detail.pmtiles", "sansha-detail-03.pmtiles", 0), styles);
+        Assets assets = new Assets(unpack(context, "regions.sqlite", "regions-content-" + BuildConfig.REGION_CACHE_KEY + ".sqlite", dataSize),
+            unpack(context, "overview.pmtiles", "overview-04.pmtiles", 0),
+            unpack(context, "world-low.pmtiles", "world-low-04.pmtiles", 0),
+            unpack(context, "fuzhou-detail.pmtiles", "fuzhou-detail-04.pmtiles", 0),
+            unpack(context, "sansha-detail.pmtiles", "sansha-detail-04.pmtiles", 0), styles,
+            readText(context, "maps/PlaceLabels.json"));
         new File(context.getNoBackupFilesDir(), "overview-02.pmtiles").delete();
         new File(context.getNoBackupFilesDir(), "fuzhou-20261201.pmtiles").delete();
         new File(context.getNoBackupFilesDir(), "regions-02.sqlite").delete();
+        // Database size alone cannot distinguish two revisions of a SQLite file.
+        // Remove obsolete bundled copies only after all replacements are ready.
+        // Favorites, saved views, preferences and user data live elsewhere.
+        for (String old : new String[]{"regions-v2.sqlite", "overview-03.pmtiles", "world-low-03.pmtiles",
+                "fuzhou-detail-02.pmtiles", "sansha-detail-03.pmtiles"}) {
+            new File(context.getNoBackupFilesDir(), old).delete();
+        }
+        File[] previous = context.getNoBackupFilesDir().listFiles((dir, name) ->
+            name.matches("regions-content-[a-f0-9]{16}[.]sqlite"));
+        if (previous != null) {
+            for (File file : previous) if (!file.equals(assets.regions())) file.delete();
+        }
         return assets;
     }
 

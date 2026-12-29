@@ -2,6 +2,14 @@ plugins {
     id "com.android.application"
 }
 
+// Keep the build tied to the same resource manifest as the importer.
+def mapManifest = rootProject.file("tools/map-data.json")
+def mapData = new groovy.json.JsonSlurper().parse(mapManifest)
+def regionHash = mapData.files.find { it.destination.endsWith("/regions.sqlite") }.sha256
+if (mapData.type != "jietu-map-data-v2" || !(regionHash ==~ /[0-9a-f]{64}/)) {
+    throw new GradleException("Invalid map data manifest")
+}
+
 android {
     namespace = "org.jietu.android"
     compileSdk = 35
@@ -10,7 +18,8 @@ android {
         applicationId = "org.jietu.android"
         minSdk = 26
         targetSdk = 35
-        versionCode = 5
+        buildConfigField "String", "REGION_CACHE_KEY", '"' + regionHash.take(16) + '"'
+        versionCode = 6
         versionName = "1.0"
     }
 
@@ -31,3 +40,24 @@ dependencies {
     implementation "org.maplibre.gl:android-sdk:13.6.1"
     implementation "androidx.core:core:1.13.1"
 }
+
+def verifyMapInputs = tasks.register("checkMapResources") {
+    def filesToCheck = mapData.files.collect { rootProject.file(it.destination) }
+    inputs.file(mapManifest)
+    inputs.files(filesToCheck)
+    doLast {
+        mapData.files.eachWithIndex { info, index ->
+            File source = filesToCheck[index]
+            def digest = java.security.MessageDigest.getInstance("SHA-256")
+            source.withInputStream { stream ->
+                byte[] block = new byte[1024 * 1024]
+                int n
+                while ((n = stream.read(block)) != -1) digest.update(block, 0, n)
+            }
+            if (digest.digest().encodeHex().toString() != info.sha256) {
+                throw new GradleException("Map data does not match this build: " + source.name)
+            }
+        }
+    }
+}
+tasks.named("preBuild").configure { dependsOn verifyMapInputs }

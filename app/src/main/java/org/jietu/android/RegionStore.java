@@ -35,7 +35,10 @@ final class RegionStore implements AutoCloseable {
 
     record Region(String code, int level, String name, String kind, String parents, String parent,
                   String official, LatLng anchor, LatLngBounds extent, int color) {
-        String subtitle() { return parents.isEmpty() ? kind : parents + " · " + kind; }
+        String subtitle() {
+            if (code.equals("810000") || code.equals("820000")) return "特别行政区 · 含海域";
+            return parents.isEmpty() ? kind : parents + " · " + kind;
+        }
         Point point() { return Point.fromLngLat(anchor.getLongitude(), anchor.getLatitude()); }
     }
 
@@ -188,6 +191,10 @@ final class RegionStore implements AutoCloseable {
         List<Feature> labels = new ArrayList<>();
         Set<String> names = new LinkedHashSet<>();
         int detail = request.zoom >= 8 ? 2 : request.zoom >= 5 ? 1 : 0;
+        // Use the same pre-cut coastal paths as iOS/Web. Otherwise both
+        // the mainland placeholder and the local perimeter would be painted.
+        int coast = primary.contains(6) || primary.contains(7) ? 4
+            : (primary.contains(4) ? 1 : 0) + (primary.contains(5) ? 2 : 0);
         for (int level : primary) {
             int upper = parent == null ? PARENT_LEVEL[level] : parent.level;
             if (upper == 1 && !covered(bounds, 1)) upper = 0;
@@ -195,9 +202,9 @@ final class RegionStore implements AutoCloseable {
             if (stacked) uppers.add(upper);
             if (parent == null || !scopedLines(parent, level, lines, request.zoom)) {
                 if (parent == null) {
-                    appendStrokes(bounds, level, level >= 3 ? 2 : detail, stacked, level, lines);
-                    if (stacked) appendStrokes(bounds, level >= 4 && level <= 6 ? -level : upper,
-                        upper >= 3 || level == 4 || level == 5 ? 2 : detail, false, upper, lines);
+                    appendLayer(bounds, level, level >= 3 ? 2 : detail, stacked, level, lines, coast);
+                    if (stacked) appendLayer(bounds, level >= 4 && level <= 6 ? -level : upper,
+                        upper >= 3 || level == 4 || level == 5 ? 2 : detail, false, upper, lines, coast);
                 } else {
                     addLine(lines, outline(parent, true), parent.level, false, 1);
                     for (Region child : children(parent.code)) {
@@ -235,6 +242,21 @@ final class RegionStore implements AutoCloseable {
             addLine(lines, rows.getBlob(1), level, true, stride);
             return true;
         }
+    }
+
+    private void appendLayer(LatLngBounds b, int source, int detail, boolean secondary, int level,
+                             List<Feature> lines, int coast) {
+        // Cropped sets only cover their own vicinity. Do not drop distant
+        // provinces when a user manually selects a layer at a small scale.
+        boolean useCoast = coast == 4
+            ? b.getLonWest() >= 105 && b.getLonEast() <= 137 && b.getLatSouth() >= 7 && b.getLatNorth() <= 41
+            : coast > 0 && b.getLonWest() >= 111.5 && b.getLonEast() <= 117.5
+                && b.getLatSouth() >= 19.5 && b.getLatNorth() <= 25.5;
+        if (useCoast && source >= 0 && source < 3) {
+            source += 10 * coast;
+            if (coast < 4) detail = 2;
+        }
+        appendStrokes(b, source, detail, secondary, level, lines);
     }
 
     private void appendStrokes(LatLngBounds b, int source, int detail, boolean secondary, int level,

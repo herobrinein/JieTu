@@ -4,6 +4,7 @@
 import argparse
 import math
 import sqlite3
+import shutil
 import unicodedata
 from contextlib import closing
 from pathlib import Path
@@ -58,8 +59,12 @@ def parent_for(code, level, owners, linked):
     return code[:2] + "0000"
 
 
-def copy_strokes(source, target, township):
+def copy_strokes(source, target, township, coastal=False):
     sql = "SELECT s.level,s.detail,s.inherited,s.path FROM stroke s"
+    if coastal:
+        # Keep level 0/1/2 for the unmodified view and store clipped layer
+        # variants in the 10/20/30/40 ranges. These are never catalog levels.
+        sql = "SELECT scope*10+level,detail,inherited,path FROM coastal_stroke"
     if township:
         sql = sql.replace("s.path", "s.path,e.west,e.east,e.south,e.north")
         sql += " JOIN stroke_extent e ON s.id=e.id"
@@ -123,11 +128,15 @@ def build(resources, output):
                     target.executemany("INSERT INTO scope VALUES (?,?,?,?)", source.execute(
                         "SELECT parent,child_level,outline,strokes FROM center_scope"))
                 copy_strokes(source, target, township)
+                if name == "Boundaries":
+                    copy_strokes(source, target, False, coastal=True)
                 print(f"{name}: {len(records):,} regions indexed", flush=True)
         assert target.execute("SELECT name FROM region WHERE code='350181:11201396'").fetchone() == ("海口镇",)
         assert not target.execute(
             "SELECT code FROM region WHERE parent<>'' AND parent NOT IN (SELECT code FROM region) LIMIT 1"
         ).fetchone()
+    if (resources/'PlaceLabels.json').resolve() != (output.parent/'PlaceLabels.json').resolve():
+        shutil.copyfile(resources/'PlaceLabels.json',output.parent/'PlaceLabels.json')
     temporary.replace(output)
     output.with_suffix(".size").write_text(str(output.stat().st_size), encoding="ascii")
 
