@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 """Build the app's boundary database from CTAmap 2026 province/prefecture/county GeoPackages."""
 
-import argparse
 import itertools
 import math
 import sqlite3
@@ -84,7 +83,23 @@ def simplify(path, tolerance):
         if pivot is not None:
             keep.add(pivot)
             stack.extend(((first, pivot), (pivot, last)))
+    # Never turn a small island into an open segment or an empty polygon.
+    if path[0] == path[-1] and len(path) >= 4 and len(keep) < 4:
+        return path if tolerance <= FINE_TOLERANCE else simplify(path, FINE_TOLERANCE)
     return [path[index] for index in sorted(keep)]
+
+
+def simplify_shared(path, tolerance, protected):
+    """Both banks of an administrative edge must retain the same nodes."""
+    if not protected or protected.isdisjoint(path):
+        return simplify(path, tolerance)
+    indices = [0] + [i for i in range(1, len(path)-1) if path[i] in protected] + [len(path)-1]
+    result = [path[0]]
+    for i, j in zip(indices, indices[1:]):
+        result.extend(simplify(path[i:j+1], tolerance)[1:])
+    if path[0] == path[-1] and len(result) < 4:
+        return path
+    return result
 
 
 def unsigned_varint(value, output):
@@ -245,12 +260,14 @@ def useful_name(name):
     return name and name.strip() not in ("0", "不统计", "县级行政区划", "省直辖县级行政区划")
 
 
-def import_level(db, source_path, level, parent_edges):
+def import_level(db, source_path, level, parent_edges, correction=None, protected=None):
     graphs = (defaultdict(set), defaultdict(set))
     own_edges = set()
     with sqlite3.connect(f"{source_path.resolve().as_uri()}?mode=ro", uri=True) as source:
         for code, name, kind, province, prefecture, pinyin, english, blob in rows(source, level):
             geometry = list(polygons(blob))
+            if correction:
+                geometry = correction(code, level, geometry)
             if not geometry:
                 continue
             rings = list(itertools.chain.from_iterable(geometry))
@@ -275,7 +292,10 @@ def import_level(db, source_path, level, parent_edges):
                 all_bounds[1] - all_bounds[0] > 4 * (largest_bounds[1] - largest_bounds[0])
                 or all_bounds[3] - all_bounds[2] > 4 * (largest_bounds[3] - largest_bounds[2])
             ) else all_bounds
-            outlines = [simple for ring in rings if len(simple := simplify(ring, FINE_TOLERANCE)) >= 4]
+            if level == 0 or code in ("460300", "460302", "460303"):
+                fit_bounds = all_bounds
+            outlines = [simple for ring in rings if len(simple := simplify_shared(ring,
+                0 if code in ("710000", "810000", "820000") else FINE_TOLERANCE, protected)) >= 4]
             anchor, clearance = best_label_anchor(fitted, outlines, largest_bounds)
             db.execute("INSERT INTO region VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)", (
                 code, level, name, kind, parents, (pinyin or "").strip(), (english or "").strip(),
@@ -288,7 +308,7 @@ def import_level(db, source_path, level, parent_edges):
     for inherited, graph in enumerate(graphs):
         for path in chains(graph):
             for detail, tolerance in enumerate(TOLERANCES[level]):
-                simplified = simplify(path, tolerance)
+                simplified = simplify_shared(path, tolerance, protected)
                 if len(simplified) < 2 or simplified[0] == simplified[-1] and len(simplified) < 4:
                     continue
                 for line in chunks(simplified):
@@ -300,7 +320,7 @@ def import_level(db, source_path, level, parent_edges):
     return own_edges
 
 
-def build_fill_palette(db, source):
+def build_fill_palette(db, source, correction=None, protected=None):
     db.execute("""CREATE TABLE region_fill (
         level INTEGER NOT NULL, code TEXT NOT NULL, color INTEGER NOT NULL,
         fallback_outline BLOB, PRIMARY KEY (level, code)
@@ -312,7 +332,10 @@ def build_fill_palette(db, source):
         fallback = {}
         with sqlite3.connect((source / f"{name}.gpkg").resolve().as_uri() + "?mode=ro", uri=True) as conn:
             for code, _, _, _, _, _, _, blob in rows(conn, level):
-                rings = list(itertools.chain.from_iterable(polygons(blob)))
+                geometry = list(polygons(blob))
+                if correction:
+                    geometry = correction(code, level, geometry)
+                rings = list(itertools.chain.from_iterable(geometry))
                 if not rings:
                     continue
                 neighbors[code]
@@ -322,7 +345,8 @@ def build_fill_palette(db, source):
                         neighbors[other].add(code)
                     owners[vertex].add(code)
                 if code not in known:
-                    outlines = [path for ring in rings if len(path := simplify(ring, FINE_TOLERANCE)) >= 4]
+                    outlines = [path for ring in rings if len(path := simplify_shared(ring,
+                        0 if code in ("710000", "810000", "820000") else FINE_TOLERANCE, protected)) >= 4]
                     fallback[code] = encode(outlines)
         colors = {}
         for code in sorted(neighbors, key=lambda code: (-len(neighbors[code]), code)):
@@ -333,12 +357,8 @@ def build_fill_palette(db, source):
         print(f"{name}: {len(colors)} fill areas, {1 + max(colors.values(), default=-1)} colors", flush=True)
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("source", type=Path, help="Folder containing province.gpkg, prefecture.gpkg, county.gpkg")
-    parser.add_argument("output", type=Path)
-    args = parser.parse_args()
-    temporary = args.output.with_suffix(".tmp")
+def build(source, output, correction=None, protected=None):
+    temporary = output.with_suffix(".tmp")
     temporary.unlink(missing_ok=True)
     with sqlite3.connect(temporary) as db:
         db.executescript("""
@@ -359,12 +379,13 @@ def main():
         """)
         parent_edges = set()
         for level, name in enumerate(LEVELS):
-            parent_edges = import_level(db, args.source / f"{name}.gpkg", level, parent_edges)
-        build_fill_palette(db, args.source)
+            parent_edges = import_level(db, source / f"{name}.gpkg", level, parent_edges, correction, protected)
+        build_fill_palette(db, source, correction, protected)
         assert db.execute("PRAGMA integrity_check").fetchone() == ("ok",)
+        db.commit()
         db.execute("VACUUM")
-    temporary.replace(args.output)
+    temporary.replace(output)
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit("请用 build_review_data.py 生成带有港澳行政区域外界和小岛保护的图层。")

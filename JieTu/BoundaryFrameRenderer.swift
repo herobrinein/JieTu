@@ -235,7 +235,7 @@ final class BoundaryFrameRenderer: @unchecked Sendable {
                 scheduleNext()
                 return
             }
-            let nearby = frame.plan.nearbyNationalLevels(in: frame.viewport) { drawing(for: $0)?.index }
+            let nearby = frame.plan.visibleLineLevels(in: frame.viewport) { drawing(for: $0)?.index }
             if batches.isEmpty {
                 present(frame, .empty, nearby)
                 scheduleNext()

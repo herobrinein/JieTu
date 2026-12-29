@@ -73,8 +73,9 @@ final class MapModel: ObservableObject {
     @Published var openMapsFailed = false
     @Published var measurement: MapMeasurement?
     @Published var zoom = BoundaryZoom()
+    @Published var centerRanks = 0
     @Published var centerScope: CenterBoundaryScope?
-    @Published var nearbyNationalLevels: Set<BoundaryLevel> = []
+    @Published var visibleLineLevels: Set<BoundaryLevel> = []
     @Published var locationStatus: LocationStatus = .waiting
     @Published var boundaryDataUnavailable = false
     @Published var fillUnavailable = false
@@ -282,6 +283,7 @@ struct BoundaryMap: UIViewRepresentable {
     final class MapSurface: UIView {
         let map = MKMapView()
         let canvas = BoundaryCanvas()
+        let offshore = OffshoreLabels(frame: .zero)
         let names = UIView()
         var onSizeChange: (() -> Void)?
         private var previousSize: CGSize = .zero
@@ -290,6 +292,7 @@ struct BoundaryMap: UIViewRepresentable {
             super.init(frame: frame)
             addSubview(map)
             addSubview(canvas)
+            addSubview(offshore)
             names.isUserInteractionEnabled = false
             addSubview(names)
         }
@@ -300,6 +303,7 @@ struct BoundaryMap: UIViewRepresentable {
             super.layoutSubviews()
             map.frame = bounds
             canvas.frame = bounds
+            offshore.frame = bounds
             names.frame = bounds
             guard bounds.width > 0, bounds.height > 0, previousSize != bounds.size else { return }
             previousSize = bounds.size
@@ -391,6 +395,7 @@ struct BoundaryMap: UIViewRepresentable {
         private weak var map: MKMapView?
         private weak var canvas: BoundaryCanvas?
         private weak var nameSurface: UIView?
+        private weak var offshore: OffshoreLabels?
         private let model: MapModel
         private let database = BoundaryDatabase.shared
         private let location = CLLocationManager()
@@ -493,8 +498,9 @@ struct BoundaryMap: UIViewRepresentable {
             let map = surface.map
             self.map = map
             self.canvas = surface.canvas
-            surface.canvas.onNearbyNationalLevelsChange = { [weak self] in self?.model.nearbyNationalLevels = $0 }
+            surface.canvas.onVisibleLineLevelsChange = { [weak self] in self?.model.visibleLineLevels = $0 }
             nameSurface = surface.names
+            offshore = surface.offshore
             map.delegate = self
             let press = UILongPressGestureRecognizer(target: self, action: #selector(lookupAtPress))
             press.minimumPressDuration = 0.48
@@ -741,18 +747,23 @@ struct BoundaryMap: UIViewRepresentable {
                 shouldCenterOnFix = false
                 map.setUserTrackingMode(.none, animated: false)
                 clearHighlight()
+                // Reserve space for the tab bar and the top row without zooming past
+                // the threshold that hides province lines on compact landscape screens.
+                let height = map.bounds.height
+                let top = min(map.safeAreaInsets.top + 60, height * 0.115)
+                let bottom = min(max(86, map.safeAreaInsets.bottom + 20), height * 0.115)
                 map.setVisibleMapRect(options.datum.displayRect(for: BoundaryZoom.nationalExtent),
-                                      edgePadding: UIEdgeInsets(top: 30, left: 26, bottom: 32, right: 26),
+                                      edgePadding: UIEdgeInsets(top: top, left: 24, bottom: bottom, right: 24),
                                       animated: false)
                 refreshCamera()
             case .show(let region):
                 if model.measurement == nil { model.regionDetails = .found(region) }
                 shouldCenterOnFix = false
                 map.setUserTrackingMode(.none, animated: false)
-                let marginTop = map.safeAreaInsets.top + 70
-                let marginBottom = map.safeAreaInsets.bottom + 122
-                let bounds = region.id == "710000" && options.mode == .automatic
-                    ? BoundaryZoom.taiwanOverview : region.bounds.mapRect
+                let marginTop = min(map.safeAreaInsets.top + 70, map.bounds.height * 0.20)
+                let marginBottom = min(map.safeAreaInsets.bottom + 138, map.bounds.height * 0.34)
+                let wholeArea = region.level == .province || ["460300", "460302", "460303"].contains(region.id)
+                let bounds = (wholeArea ? region.geometryBounds : region.bounds).mapRect
                 map.setVisibleMapRect(options.datum.displayRect(for: bounds),
                                       edgePadding: UIEdgeInsets(top: marginTop, left: 32,
                                                                 bottom: marginBottom, right: 32),
@@ -1133,6 +1144,7 @@ struct BoundaryMap: UIViewRepresentable {
                     let attribution = credits.joined(separator: " · ")
                     self.model.exportedMap = try await MapImageExporter.image(
                         rect: rect, configuration: exportOptions.basemap.configuration, traits: traitCollection,
+                        rulerWidth: self.model.ruler.width,
                         size: exportSize, datum: datum, plan: plan, fills: fills,
                         fillOpacity: focus == nil && junction == nil ? exportOptions.fillOpacity : 0.34, labels: labels,
                         selection: selection, attribution: attribution)
@@ -1521,6 +1533,10 @@ struct BoundaryMap: UIViewRepresentable {
             updateFill(in: map, levels: canFill && (!filtersByCenter || scope != nil) ? levels : [],
                        townshipTile: tile, scope: scope)
             let projection = levels.isEmpty ? nil : BoundaryCameraProjection(map: map, viewport: viewport, datum: options.datum)
+            offshore?.update(projection: projection, ruler: model.ruler, excluded: locationBadge(on: map),
+                             enabled: !plan.layers.isEmpty && scope == nil && model.measurement == nil && model.activeJunction == nil)
+            let ranks = offshore?.centerRanks ?? 0
+            if model.centerRanks != ranks { model.centerRanks = ranks }
             let boundaryViewport = options.datum == .wgs84 ? viewport : (projection?.sourceRect(for: map.bounds) ?? viewport)
             defer { updateBoundaryCanvas(on: map, viewport: boundaryViewport, projection: projection, plan: plan) }
             guard options.showsNames || model.activeJunction != nil, let projection else {

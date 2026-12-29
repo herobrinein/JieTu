@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 """Build the separate Hong Kong/Macau and Taiwan databases (osmium, shapely >= 2)."""
 
-import argparse
 import itertools
 import json
 import sqlite3
@@ -27,9 +26,13 @@ MACAU_NAMES = {
     9506156: "花地瑪堂區", 9506168: "花王堂區", 12107627: "大堂區",
     12107628: "望德堂區", 12107629: "風順堂區",
 }
-TAIWAN_LOCAL_EXTENT = box(119, 21.8, 124, 26)
+# A sanity envelope for this source, never used to silently discard a polygon.
+# Kinmen/Lianjiang and the southern groups already exist in the mainland data.
+TAIWAN_LOCAL_EXTENT = box(119.0, 21.6, 124.8, 26.1)
+SOUTHERN_GROUPS = (box(116.5,20.45,116.97,20.98), box(114.1,10.0,114.7,10.65))
 TAIWAN_EXCLUDED = {"金門縣", "連江縣"}  # Already represented by the existing national dataset.
-TAIWAN_MUNICIPALITIES = {"臺北市", "新北市", "桃園市", "臺中市", "臺南市", "高雄市"}
+CENTERS = {"TW-TPE": "省级行政中心", **dict.fromkeys(
+    ("TW-NWT", "TW-TAO", "TW-TXG", "TW-TNN", "TW-KHH"), "地级行政中心")}
 COLOR_ORDER = (2, 7, 0, 10, 3, 6, 9, 11, 4, 1, 8, 5)
 
 
@@ -92,9 +95,15 @@ def read_features(path):
 
 def taiwan_geometry(feature):
     polygons = parts(make_valid(shape(feature["geometry"])), "Polygon")
-    geometry = set_precision(unary_union([
-        polygon for polygon in polygons if TAIWAN_LOCAL_EXTENT.covers(polygon.representative_point())
-    ]), 1 / SCALE)
+    retained = []
+    for polygon in polygons:
+        if (feature["properties"]["COUNTYNAME"] == "高雄市"
+                and any(bounds.covers(polygon) for bounds in SOUTHERN_GROUPS)):
+            continue
+        if not TAIWAN_LOCAL_EXTENT.covers(polygon):
+            raise ValueError(f"Unreviewed offshore component {polygon.bounds}")
+        retained.append(polygon)
+    geometry = set_precision(unary_union(retained), 1 / SCALE)
     if geometry.is_empty or not geometry.is_valid:
         raise ValueError(f"Invalid Taiwan geometry: {feature['properties']}")
     return geometry
@@ -107,7 +116,7 @@ def taiwan_regions(county_file, township_file):
         name = props["COUNTYNAME"]
         if name in TAIWAN_EXCLUDED:
             continue
-        kind = "直辖市" if name in TAIWAN_MUNICIPALITIES else "县" if name.endswith("縣") else "市"
+        kind = CENTERS.get(props["COUNTYCODE"], "县" if name.endswith("縣") else "市")
         counties[name] = Region(f"710000:{props['COUNTYCODE']}", name, kind, "台湾省", taiwan_geometry(feature))
 
     townships = []
@@ -128,7 +137,7 @@ def taiwan_regions(county_file, township_file):
     return list(counties.values()), townships
 
 
-def write_regions(db, level, regions, tolerances, parent_lines=None):
+def write_regions(db, level, regions, tolerances, parent_lines=None, parent_area=None):
     regions = sorted(regions, key=lambda region: region.id)
     geometries = [region.geometry for region in regions]
     union = unary_union(geometries)
@@ -146,7 +155,7 @@ def write_regions(db, level, regions, tolerances, parent_lines=None):
         rings = list(itertools.chain.from_iterable(polygons))
         largest = max(polygons, key=lambda poly: area(poly[0]))
         full = bounds(itertools.chain.from_iterable(rings))
-        fit = bounds(largest[0]) if level in (TAIWAN_COUNTY, TAIWAN_TOWNSHIP) else full
+        fit = full
         anchor, clearance = best_label_anchor(largest, rings, bounds(largest[0]))
         if clearance <= 0:
             raise ValueError(f"Missing interior label point for {region.id}")
@@ -165,9 +174,12 @@ def write_regions(db, level, regions, tolerances, parent_lines=None):
     if level in (HONG_KONG, MACAU, TAIWAN_COUNTY):
         # Draw this same perimeter as the upper layer when enabled.
         # Gaps between neighboring Taiwan counties are internal seams, not provincial borders.
-        perimeter = (without_interior_holes(union) if level == TAIWAN_COUNTY else union).boundary
+        perimeter = (parent_area if parent_area is not None else
+                     without_interior_holes(union) if level == TAIWAN_COUNTY else union).boundary
         write_strokes(db, -level, 0, perimeter, tolerances)
-        edge_groups = [(0, edges.difference(perimeter)), (1, perimeter)]
+        # The parish coastline is not the SAR limit. Preserve local coastlines
+        # as lower-tier lines without assigning offshore waters to any parish.
+        edge_groups = [(0, edges.difference(perimeter)), (1, edges.intersection(perimeter))]
     elif parent_lines is not None:
         # The county and township files were generalized separately. Treat lines within
         # about 20 m of a county boundary as inherited when the solid county line is on.
@@ -187,7 +199,7 @@ def write_strokes(db, level, inherited, drawing, tolerances):
         db.executemany("INSERT INTO stroke (level, detail, inherited, path) VALUES (?, ?, ?, ?)", rows)
 
 
-def build_database(schema, output, layers):
+def build_database(schema, output, layers, parent_areas=None):
     temporary = output.with_suffix(".tmp")
     temporary.unlink(missing_ok=True)
     try:
@@ -198,7 +210,8 @@ def build_database(schema, output, layers):
             parent_lines = None
             for level, regions, tolerances in layers:
                 parent_lines = write_regions(db, level, regions, tolerances,
-                                             parent_lines if level == TAIWAN_TOWNSHIP else None)
+                                             parent_lines if level == TAIWAN_TOWNSHIP else None,
+                                             (parent_areas or {}).get(level))
             if db.execute("PRAGMA integrity_check").fetchone() != ("ok",):
                 raise ValueError(f"Database integrity check failed for {output}")
         temporary.replace(output)
@@ -294,26 +307,5 @@ def write_coastal_strokes(schema):
             "SELECT scope,level,count(*) FROM coastal_stroke GROUP BY scope,level ORDER BY scope,level").fetchall())
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("sources", type=Path, help="Source file names are listed in the project README")
-    parser.add_argument("resources", type=Path, help="JieTu/Resources containing Boundaries.sqlite")
-    args = parser.parse_args()
-    source, output = args.sources, args.resources
-    schema = output / "Boundaries.sqlite"
-    hong_kong = osm_regions(source / "hong-kong-geofabrik.osm.pbf", HONG_KONG_NAMES, "香港特别行政区", "810000")
-    macau = osm_regions(source / "macau.osm.pbf", MACAU_NAMES, "澳门特别行政区", "820000", source / "carmo.osm")
-    build_database(schema, output / "HongKongMacau.sqlite", [
-        (HONG_KONG, hong_kong, {2: 0}), (MACAU, macau, {2: 0}),
-    ])
-    counties, townships = taiwan_regions(source / "taiwan-counties-sample.geojson",
-                                        source / "taiwan-townships-sample.geojson")
-    build_database(schema, output / "TaiwanLocal.sqlite", [
-        (TAIWAN_COUNTY, counties, {0: 2200, 1: 420, 2: 0}),
-        (TAIWAN_TOWNSHIP, townships, {0: 900, 1: 140, 2: 0}),
-    ])
-    write_coastal_strokes(schema)
-
-
 if __name__ == "__main__":
-    main()
+    raise SystemExit("请用 build_review_data.py 统一生成省级和地方图层，单独导入会丢掉行政区域外界。")

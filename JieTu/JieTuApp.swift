@@ -382,14 +382,15 @@ private struct MapScreen: View {
             Button("两点测距", systemImage: "ruler") { startMeasurement() }
                 .accessibilityIdentifier("start-distance-measurement")
             Button("查看全国", systemImage: "globe.asia.australia") {
-                if preferences.layer == .off || preferences.layer == .township { preferences.layer = .automatic }
+                focusedRegion = nil
+                if preferences.layer != .province { preferences.layer = .automatic }
                 request = MapRequest(action: .nationwide)
             }
             Button("收藏当前视角", systemImage: "bookmark") { request = MapRequest(action: .captureBookmark) }
             Button("收藏的地图视角", systemImage: "book.closed") { sheet = .bookmarks }
             Button("收藏的区划", systemImage: "star") { sheet = .favorites }
                 .accessibilityIdentifier("open-region-favorites")
-            Button("分享地图图片", systemImage: "square.and.arrow.up") { request = MapRequest(action: .exportMap) }
+            Button("预览地图图片", systemImage: "photo") { request = MapRequest(action: .exportMap) }
                 .disabled(model.isExporting)
             Button("数据来源", systemImage: "info.circle") { sheet = .sources }
         } label: {
@@ -622,10 +623,12 @@ private struct MapScreen: View {
                             .fixedSize(horizontal: false, vertical: true)
                             .accessibilityIdentifier("center-boundary-scope")
                     }
-                    ForEach(plan.legendLayers(nearbyNationalLevels: model.nearbyNationalLevels), id: \.key.level) { layer in
+                    ForEach(plan.legendLayers(visibleLineLevels: model.visibleLineLevels), id: \.key.level) { layer in
                         legendRow(layer.key.level, style: layer.omitsInheritedLines ? preferences.lowerStyle : nil,
                                   automatic: preferences.activeLayer == .automatic && displayedLevels.contains(layer.key.level))
                     }
+                    if model.centerRanks & 1 != 0 { Text("◎  省级行政中心").font(.caption) }
+                    if model.centerRanks & 2 != 0 { Text("○  地级行政中心").font(.caption) }
                     ForEach(sources, id: \.self) { attribution in
                         Text(attribution).font(.caption2).foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
@@ -1069,7 +1072,7 @@ private struct RegionFavoritesList: View {
                                     } label: {
                                         VStack(alignment: .leading, spacing: 3) {
                                             Text(favorite.name).font(.body.weight(.medium))
-                                            Text(favorite.subtitle).font(.caption).foregroundStyle(.secondary)
+                                            Text(AdministrativeRegion.reviewSubtitle(id: favorite.id, original: favorite.subtitle)).font(.caption).foregroundStyle(.secondary)
                                         }
                                     }
                                     .accessibilityIdentifier("favorite-region-" + favorite.id)
@@ -1135,16 +1138,11 @@ private struct ShareMapPreview: View {
                         .accessibilityLabel("带行政区界线和图例的地图图片")
                 }
             }
-            .navigationTitle("分享地图图片")
+            .navigationTitle("地图预览")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("关闭", systemImage: "xmark", role: .cancel) { dismiss() }
-                }
-                ToolbarItem(placement: .primaryAction) {
-                    ShareLink(item: export, preview: SharePreview("界图区划地图")) {
-                        Label("分享", systemImage: "square.and.arrow.up")
-                    }
                 }
             }
         }
@@ -1256,6 +1254,13 @@ private struct DataSources: View {
 private struct DataSourcesList: View {
     var body: some View {
         List {
+            Section("区划资料与对照") {
+                Text("区划界线和地名供浏览参考，不能用于定界。港澳行政区域包含海域，澳门堂区和填海区另作地方分区。核对行政区域请查阅相应的批准图。")
+                Link("中国地图（外交部）", destination: URL(string: "https://www.mfa.gov.cn/web/ziliao_674904/zgdt/")!)
+                Link("钓鱼岛及部分附属岛屿公布坐标", destination: URL(string: "https://www.fmprc.gov.cn/diaoyudao/chn/zrhj/201510/t20151009_8520998.htm")!)
+                Link("香港特别行政区行政区域图", destination: URL(string: "https://www.hmo.gov.cn/2026/08/21/ARTIQs4UPhwNh2jSc65woA4v260821.shtml")!)
+                Link("澳门特别行政区行政区域图", destination: URL(string: "https://www.hmo.gov.cn/2026/08/21/ARTILryBdEqoiIjAxVYDoRr1260821.shtml")!)
+            }
             Section("底图") {
                 Label("Apple 地图", systemImage: "map")
             }

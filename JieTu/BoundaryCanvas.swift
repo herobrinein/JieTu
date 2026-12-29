@@ -10,8 +10,8 @@ final class BoundaryCanvas: UIView {
     private var currentFrame: BoundaryFrame?
     private var presentedFrame: BoundaryFrame?
     private var presentedBitmap = false
-    var onNearbyNationalLevelsChange: ((Set<BoundaryLevel>) -> Void)?
-    private var nearbyNationalLevels: Set<BoundaryLevel> = []
+    var onVisibleLineLevelsChange: ((Set<BoundaryLevel>) -> Void)?
+    private var visibleLineLevels: Set<BoundaryLevel> = []
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -162,9 +162,9 @@ final class BoundaryCanvas: UIView {
         }
         CATransaction.commit()
         presentedFrame = frame
-        if nearbyNationalLevels != nearby {
-            nearbyNationalLevels = nearby
-            onNearbyNationalLevelsChange?(nearby)
+        if visibleLineLevels != nearby {
+            visibleLineLevels = nearby
+            onVisibleLineLevelsChange?(nearby)
         }
     }
 

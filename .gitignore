@@ -2,3 +2,5 @@
 /JieTu/Resources/HongKongMacau.sqlite
 /JieTu/Resources/TaiwanLocal.sqlite
 /JieTu/Resources/Townships.sqlite
+/JieTu/Resources/PlaceLabels.json
+__pycache__/

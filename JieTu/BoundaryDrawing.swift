@@ -152,21 +152,21 @@ struct BoundaryRenderPlan: Equatable, Sendable {
 
     private var usesLocalBoundaries: Bool { layers.contains { $0.key.level.usesLocalBoundaries } }
 
-    func legendLayers(nearbyNationalLevels: Set<BoundaryLevel>) -> [Layer] {
+    func legendLayers(visibleLineLevels: Set<BoundaryLevel>) -> [Layer] {
         let showsLocal = usesLocalBoundaries
         var seen = Set<BoundaryLevel>()
         return layers.reversed().filter { layer in
             let key = layer.key
-            return (!showsLocal || !key.usesNationalBoundaries || nearbyNationalLevels.contains(key.level))
+            return (!showsLocal || key.centerScope != nil || visibleLineLevels.contains(key.level))
                 && seen.insert(key.level).inserted
         }
     }
 
-    func nearbyNationalLevels(in viewport: MKMapRect,
+    func visibleLineLevels(in viewport: MKMapRect,
                               index: (BoundaryDrawingKey) -> BoundarySegmentIndex?) -> Set<BoundaryLevel> {
         guard usesLocalBoundaries else { return [] }
         var nearby = Set<BoundaryLevel>()
-        for layer in layers where layer.key.usesNationalBoundaries {
+        for layer in layers {
             let hidesParentEdges = layer.parentKey.flatMap(index) != nil
             if index(layer.key)?.intersects(viewport, omitsInheritedLines: hidesParentEdges) == true {
                 nearby.insert(layer.key.level)

@@ -7,7 +7,7 @@ from collections import defaultdict
 from contextlib import closing
 from pathlib import Path
 
-from shapely import line_merge, make_valid, symmetric_difference_all, unary_union
+from shapely import line_merge, make_valid, unary_union
 from shapely.geometry import Polygon
 
 from import_boundaries import chunks, encode, point
@@ -16,7 +16,12 @@ from import_local_boundaries import TAIWAN_COUNTY, decode_paths, parts, without_
 
 def geometry(blob):
     polygons = [Polygon(ring) for ring in decode_paths(blob) if len(ring) >= 4]
-    return symmetric_difference_all([p if p.is_valid else make_valid(p) for p in polygons])
+    # Mirror the renderer’s even/odd fill, including holes and island enclaves.
+    shapes = [p if p.is_valid else make_valid(p) for p in polygons]
+    while len(shapes) > 1:
+        shapes = [shapes[i].symmetric_difference(shapes[i+1]) if i+1<len(shapes)
+                  else shapes[i] for i in range(0, len(shapes), 2)]
+    return shapes[0] if shapes else Polygon()
 
 
 def encoded_paths(lines):
@@ -32,9 +37,9 @@ def encoded_outline(shape):
 def write_scope(db, parent, level, parent_level, outline, members):
     areas = [geometry(blob) for _, blob in members]
     local_perimeter = level in (4, 5, TAIWAN_COUNTY)
-    mask = unary_union(areas) if local_perimeter else geometry(outline)
-    if level == TAIWAN_COUNTY:
-        mask = without_interior_holes(mask)
+    # The parent is authoritative for focus and hit testing. In particular
+    # the union of the Macau parishes does not cover the entire SAR.
+    mask = geometry(outline)
     if mask.is_empty:
         raise ValueError(f"Empty parent outline: {parent}")
     # The upper outline already draws edges near the perimeter as a solid line.
@@ -49,7 +54,7 @@ def write_scope(db, parent, level, parent_level, outline, members):
 
 
 def build(resources):
-    with closing(sqlite3.connect(resources / "Boundaries.sqlite")) as db, db:
+    with closing(sqlite3.connect(resources / "Boundaries.sqlite", uri=True)) as db, db:
         for alias, filename in (("townships", "Townships.sqlite"), ("special", "HongKongMacau.sqlite"),
                                 ("taiwan", "TaiwanLocal.sqlite")):
             db.execute(f"ATTACH DATABASE ? AS {alias}", ((resources / filename).resolve().as_uri() + "?mode=ro",))

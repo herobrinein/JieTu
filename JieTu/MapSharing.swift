@@ -48,7 +48,7 @@ struct MapExport: Transferable, Identifiable {
 @MainActor
 enum MapImageExporter {
     static func image(rect: MKMapRect, configuration: MKMapConfiguration, traits: UITraitCollection,
-                      size: CGSize, datum: BoundaryDatum, plan: BoundaryRenderPlan,
+                      rulerWidth: Double, size: CGSize, datum: BoundaryDatum, plan: BoundaryRenderPlan,
                       fills: [RegionFillShape], fillOpacity: Double, labels: [VisibleRegionName],
                       selection: IndexedBoundaryDrawing?, attribution: String) async throws -> MapExport {
         let options = MKMapSnapshotter.Options()
@@ -90,13 +90,13 @@ enum MapImageExporter {
         let sourceBounds = mapBounds.applying(sourceTransform.inverted())
         let viewport = MKMapRect(x: sourceBounds.minX, y: sourceBounds.minY,
                                  width: sourceBounds.width, height: sourceBounds.height)
-        let nearby = plan.nearbyNationalLevels(in: viewport) { key in
+        let nearby = plan.visibleLineLevels(in: viewport) { key in
             plan.layers.firstIndex { $0.key == key }.map { drawings[$0].index }
         }
-        let legendLayers = plan.legendLayers(nearbyNationalLevels: nearby)
+        let legendLayers = plan.legendLayers(visibleLineLevels: nearby)
         let legendColumns = size.width >= 380 ? 2 : 1
         let legendRows = (legendLayers.count + legendColumns - 1) / legendColumns
-        let footerHeight = 37 + CGFloat(legendRows) * 21
+        let footerHeight = 55 + CGFloat(legendRows) * 21
         let image = UIGraphicsImageRenderer(size: CGSize(width: size.width, height: size.height + footerHeight),
                                             format: format).image { renderer in
             let context = renderer.cgContext
@@ -116,9 +116,21 @@ enum MapImageExporter {
             }
             BoundaryFrameRenderer.drawExport(drawings, selection: selection, plan: plan, transform: sourceTransform,
                                              bounds: mapBounds, context: context)
+            var centerRanks = 0
+            if !plan.layers.isEmpty && plan.layers.allSatisfy({ $0.key.centerScope == nil }) {
+                let metersPerPoint = MKMetersPerMapPointAtLatitude(sourceCenter.coordinate.latitude) /
+                    max(0.0000001, hypot(sourceTransform.a,sourceTransform.b))
+                centerRanks = OffshoreLabels.paint(context: context, transform: sourceTransform, bounds: mapBounds,
+                                     metersPerPoint: metersPerPoint, rulerWidth: rulerWidth)
+            }
             drawNames(labels, transform: sourceTransform, bounds: mapBounds, highContrast: plan.highContrast)
             context.restoreGState()
             drawLegend(legendLayers, plan: plan, columns: legendColumns, width: size.width, top: size.height, in: context)
+            let notice = centerRanks == 0 ? "区划示意 · 仅供参考"
+                : "区划示意  " + (centerRanks & 1 == 0 ? "" : "◎ 省级行政中心  ") + (centerRanks & 2 == 0 ? "" : "○ 地级行政中心")
+            drawText(notice, in: CGRect(x: 12, y: size.height + footerHeight - 45,
+                     width: size.width - 24, height: 18), font: .systemFont(ofSize: 11, weight: .semibold),
+                     color: .darkGray)
             let credits = "界图 · Apple 地图 · " + attribution
             drawText(credits, in: CGRect(x: 12, y: size.height + footerHeight - 27, width: size.width - 24, height: 22),
                      font: .systemFont(ofSize: 10), color: .darkGray)

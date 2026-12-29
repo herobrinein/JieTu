@@ -86,18 +86,20 @@ enum BoundaryLevel: Int, CaseIterable, Sendable, Codable {
 }
 
 struct BoundaryZoom: Equatable {
-    static let nationalExtent = GeographicBounds(west: 73.5, east: 135.1,
-                                                          south: 17.8, north: 53.6).mapRect
-    static let taiwanOverview = GeographicBounds(west: 119.25, east: 122.11,
-                                                  south: 21.86, north: 25.43).mapRect
+    // Frame the entire bundled dataset, including the detached island groups.
+    static let nationalExtent = GeographicBounds(west: 73.0, east: 135.5,
+                                                 south: 3.3, north: 54.1).mapRect
     private(set) var automaticLevel: BoundaryLevel = .province
     private(set) var showsContinents = false
     private(set) var showsTownships = false
     private var localLevels: [BoundaryLevel] = []
     private var fixedTownshipReady = false
     private static let hongKong = GeographicBounds(west: 113.80, east: 114.52, south: 22.11, north: 22.575).mapRect
-    private static let macau = GeographicBounds(west: 113.50, east: 113.615, south: 22.08, north: 22.24).mapRect
-    private static let taiwan = GeographicBounds(west: 118.95, east: 122.22, south: 21.83, north: 25.40).mapRect
+    private static let macau = GeographicBounds(west: 113.50, east: 113.65, south: 22.06, north: 22.24).mapRect
+    private static let taiwan = [
+        GeographicBounds(west: 119.30, east: 122.22, south: 21.74, north: 25.66).mapRect,
+        GeographicBounds(west: 123.40, east: 124.59, south: 25.69, north: 25.96).mapRect
+    ]
 
     mutating func restore(automatic level: BoundaryLevel?) {
         guard let level else { return }
@@ -153,12 +155,17 @@ struct BoundaryZoom: Equatable {
             let retaining = localLevels.contains(level)
                 || (level == .taiwanCounty && localLevels.contains(.taiwanTownship))
             let margin = retaining ? min(bounds.width, bounds.height) * 0.035 : 0
-            return span <= limit * (retaining ? 1.15 : 1) && bounds.insetBy(dx: -margin, dy: -margin).intersects(viewport)
+            let occupies = max(bounds.width / viewport.width, bounds.height / viewport.height)
+            // The new land-and-sea extents are taller. Keep the local tier
+            // available on a short iPhone landscape viewport after a search.
+            let sizeLimit = (level == .hongKongDistrict || level == .macauParish) &&
+                occupies >= (retaining ? 0.29 : 0.34) ? limit * 2.45 : limit
+            return span <= sizeLimit * (retaining ? 1.15 : 1) && bounds.insetBy(dx: -margin, dy: -margin).intersects(viewport)
         }
         var visible: [BoundaryLevel] = []
         if covers(.hongKongDistrict, Self.hongKong, upTo: 150_000) { visible.append(.hongKongDistrict) }
         if covers(.macauParish, Self.macau, upTo: 72_000) { visible.append(.macauParish) }
-        if covers(.taiwanCounty, Self.taiwan, upTo: 940_000) {
+        if Self.taiwan.contains(where: { covers(.taiwanCounty, $0, upTo: 940_000) }) {
             visible.append(allowsTownships && span <= (localLevels.contains(.taiwanTownship) ? 157_000 : 135_000)
                 ? .taiwanTownship : .taiwanCounty)
         }
@@ -211,8 +218,11 @@ struct GeographicBounds: Sendable {
     init(_ rect: MKMapRect) {
         let northwest = MKMapPoint(x: rect.minX, y: rect.minY).coordinate
         let southeast = MKMapPoint(x: rect.maxX, y: rect.maxY).coordinate
-        self.init(west: northwest.longitude, east: southeast.longitude,
-                  south: southeast.latitude, north: northwest.latitude)
+        // The country can fit on a landscape display whose eastern edge
+        // has wrapped past 180°. Keep the query ordered in world coordinates.
+        let west = rect.minX / MKMapSize.world.width * 360 - 180
+        let east = rect.maxX / MKMapSize.world.width * 360 - 180
+        self.init(west: west, east: east, south: southeast.latitude, north: northwest.latitude)
     }
 
     var mapRect: MKMapRect {
@@ -235,13 +245,21 @@ struct AdministrativeRegion: Identifiable, Equatable, Sendable {
     let geometryBounds: GeographicBounds
     let labelAnchor: RegionLabelAnchor
 
-    var displayedParents: String {
-        guard level == .taiwanCounty || level == .taiwanTownship else { return parents }
-        return parents.replacingOccurrences(of: "台湾省", with: "台湾地区")
+    var displayedParents: String { parents }
+
+    // Also covers favorites saved with the v1.0 catalog.
+    static func reviewSubtitle(id: String, original: String) -> String {
+        switch id {
+        case "710000:TW-TPE": return "台湾省 · 省级行政中心"
+        case "710000:TW-NWT", "710000:TW-TAO", "710000:TW-TXG", "710000:TW-TNN", "710000:TW-KHH":
+            return "台湾省 · 地级行政中心"
+        case "810000", "820000": return "特别行政区 · 含海域"
+        default: return original
+        }
     }
 
     var subtitle: String {
-        displayedParents.isEmpty ? kind : displayedParents + " · " + kind
+        Self.reviewSubtitle(id: id, original: parents.isEmpty ? kind : parents + " · " + kind)
     }
 
     var hasTownshipCoverageSummary: Bool { level == .county || level == .taiwanCounty }

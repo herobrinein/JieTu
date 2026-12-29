@@ -1,25 +1,36 @@
 {
+  "type": "jietu-map-data-v2",
   "download": "https://github.com/herobrinein/JieTu/releases/download/v1.0/JieTu-1.0-Unsigned.ipa",
   "files": [
     {
       "archivePath": "Payload/JieTu.app/Boundaries.sqlite",
       "destination": "JieTu/Resources/Boundaries.sqlite",
-      "sha256": "3a3c46355a3295cc7d3885768321ad03337a037c8ceb1ce568d993609dc512d5"
+      "size": 92352512,
+      "sha256": "cc72c5fb76a11c0e22aca7e5e188e0ef7d01b10c28b10089afcb31b60cb87351"
     },
     {
       "archivePath": "Payload/JieTu.app/HongKongMacau.sqlite",
       "destination": "JieTu/Resources/HongKongMacau.sqlite",
-      "sha256": "4e6d633693e36f9593e834cc9412f1d7fae81535b885e9de99f1cd7e0cce3a4e"
+      "size": 188416,
+      "sha256": "424027483f1d050d7db38855c2138821ee871e81c853389cd491693321fa3950"
+    },
+    {
+      "archivePath": "Payload/JieTu.app/PlaceLabels.json",
+      "destination": "JieTu/Resources/PlaceLabels.json",
+      "size": 3600,
+      "sha256": "be493ae0f75714619ec348df9ce44052bc765c2496d8ca2f56aea9b2ca09c258"
     },
     {
       "archivePath": "Payload/JieTu.app/TaiwanLocal.sqlite",
       "destination": "JieTu/Resources/TaiwanLocal.sqlite",
-      "sha256": "98d75f756949f51c67677b680ae578f4997cd7c7e9eb681185e26f7d83ba7dfa"
+      "size": 3944448,
+      "sha256": "e28c741515dd66cbe7033c4bc023af3c76efec266bde3e544936a7cecae0a18e"
     },
     {
       "archivePath": "Payload/JieTu.app/Townships.sqlite",
       "destination": "JieTu/Resources/Townships.sqlite",
-      "sha256": "8e1baa02f3017e788bea89661d414c4bc1315472e07dd857bbf4a1a7b660ba6c"
+      "size": 231972864,
+      "sha256": "e0503f8238b31d1e69e580de91da1d672ca4ca3eca50b91ad945ed3ea94aaafa"
     }
   ]
 }

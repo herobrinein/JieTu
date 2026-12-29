@@ -2,6 +2,7 @@
 set -euo pipefail
 
 project_dir="$(cd "$(dirname "$0")/.." && pwd)"
+python3 "$project_dir/Tools/restore_map_data.py" --check
 output="${1:-$project_dir/JieTu-macOS.dmg}"
 output_dir="$(cd "$(dirname "$output")" && pwd)"
 output="$output_dir/$(basename "$output")"
