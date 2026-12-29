@@ -5,8 +5,8 @@
     {
       "archivePath": "Payload/JieTu.app/Boundaries.sqlite",
       "destination": "JieTu/Resources/Boundaries.sqlite",
-      "size": 92352512,
-      "sha256": "cc72c5fb76a11c0e22aca7e5e188e0ef7d01b10c28b10089afcb31b60cb87351"
+      "size": 91758592,
+      "sha256": "1d72252aaee41508b2795074e8a940bba9c545394d1432bb1ff8bfed8d846442"
     },
     {
       "archivePath": "Payload/JieTu.app/HongKongMacau.sqlite",
@@ -29,8 +29,8 @@
     {
       "archivePath": "Payload/JieTu.app/Townships.sqlite",
       "destination": "JieTu/Resources/Townships.sqlite",
-      "size": 231972864,
-      "sha256": "e0503f8238b31d1e69e580de91da1d672ca4ca3eca50b91ad945ed3ea94aaafa"
+      "size": 231976960,
+      "sha256": "dc59f06570b208b8b92ca4e5f86cac30639268a8c08ac86dd18c15485b8cf3ec"
     }
   ]
 }

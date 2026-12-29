@@ -5,10 +5,11 @@ from contextlib import closing
 from pathlib import Path
 import json
 import sqlite3
-from shapely.geometry import Point, LineString, box
-from shapely import get_parts, unary_union
+from shapely.geometry import Point, LineString, Polygon, box
+from shapely import STRtree, get_parts, unary_union
 from build_center_scopes import geometry
 from import_local_boundaries import decode_paths
+import import_boundaries as base_data
 
 EXPECTED = {
     'Boundaries':{0:34,1:333,2:2845}, 'Townships':{3:19383},
@@ -35,7 +36,46 @@ def region(db, code):
     return geometry(row[0])
 
 
-def verify(root, refs):
+def check_shared_edges(db, source=None):
+    """Check rendered rings and compare any same-level overlap with the input."""
+    for level, layer in enumerate(base_data.LEVELS):
+        ids, shapes = [], []
+        for code, blob in db.execute("SELECT code,outline FROM region WHERE level=? ORDER BY code", (level,)):
+            for ring in decode_paths(blob):
+                require(len(ring) >= 4 and ring[0] == ring[-1] and Polygon(ring).is_valid,
+                        f"Invalid closed ring in {code}")
+            shape = geometry(blob)
+            require(shape.is_valid and not shape.is_empty, f"Invalid fill in {code}")
+            ids.append(code)
+            shapes.append(shape)
+        index = STRtree(shapes)
+        remaining = {}
+        for i, shape in enumerate(shapes):
+            for j in index.query(shape):
+                if j <= i:
+                    continue
+                overlap = shape.intersection(shapes[j]).area
+                if overlap > TOLERANCE:
+                    remaining[ids[i], ids[j]] = overlap
+        if level == 0:
+            require(not remaining, f"Overlapping province outlines {sorted(remaining)}")
+        print(layer, len(shapes), "filled regions, overlapping pairs", len(remaining))
+        if not remaining or source is None:
+            continue
+        pending = {code for pair in remaining for code in pair}
+        original = {}
+        uri = (source / f"{layer}.gpkg").resolve().as_uri() + "?mode=ro"
+        with closing(sqlite3.connect(uri, uri=True)) as raw:
+            for code, *_, blob in base_data.rows(raw, level):
+                if code in pending:
+                    rings = [r for group in base_data.polygons(blob) for r in group]
+                    original[code] = geometry(base_data.encode(rings))
+        for (a, b), overlap in remaining.items():
+            prior = original[a].intersection(original[b]).area
+            require(overlap <= prior + TOLERANCE, f"New overlap between {a} and {b}")
+
+
+def verify(root, refs, source=None):
     for table, expected in EXPECTED.items():
         with open_db(root,table) as db:
             require(db.execute("PRAGMA integrity_check").fetchone()==("ok",), table)
@@ -46,6 +86,7 @@ def verify(root, refs):
     places={s['name']:Point(s['lon'],s['lat']) for s in labels}
     require(len(places)==len(labels),'Duplicate review label')
     with open_db(root,'Boundaries') as base, open_db(root,'TaiwanLocal') as tw:
+        check_shared_edges(base, source)
         for code,w,e,s,n,fw,fe,fs,fn,raw in base.execute("""SELECT code,west,east,south,north,
                 fit_west,fit_east,fit_south,fit_north,outline FROM region
                 WHERE level=0 OR code IN ('460300','460302','460303')"""):
@@ -124,5 +165,6 @@ if __name__=='__main__':
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('resources',type=Path)
     parser.add_argument('references',type=Path)
+    parser.add_argument('--source', type=Path, help='CTAmap directory for checking residual overlap')
     opts=parser.parse_args()
-    verify(opts.resources,opts.references)
+    verify(opts.resources,opts.references,opts.source)
