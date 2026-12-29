@@ -24,13 +24,13 @@
       "archivePath": "assets/maps/regions.size",
       "destination": "app/src/main/assets/maps/regions.size",
       "size": 9,
-      "sha256": "24e93efd3238f1da3262960311cdcad9fe318f5c6082d71ea9bb4c85bfbfcd03"
+      "sha256": "146370c2c569833b38a411b88b8974d293aeb3dd9b64b920779e979c315a3008"
     },
     {
       "archivePath": "assets/maps/regions.sqlite",
       "destination": "app/src/main/assets/maps/regions.sqlite",
-      "size": 294150144,
-      "sha256": "688c651e053afcae036acc71d5b5786f6244bd0bc27e63af02191afabec64d9a"
+      "size": 293593088,
+      "sha256": "87b3c64c0163fe5bc591236cb9c5d3fb1347516cfa28a27fc1ba989629984011"
     },
     {
       "archivePath": "assets/maps/sansha-detail.pmtiles",
