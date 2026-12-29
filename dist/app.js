@@ -1,7 +1,7 @@
-import {BoundaryData, LEVELS, MODES, colorFor, contains} from './data.js?v=20261229.3';
-import {Atlas} from './map.js?v=20261229.3';
-import {defaultRulerWidth, distanceText} from './distance.js?v=20261229.3';
-import {drawPreview} from './preview.js?v=20261229.3';
+import {BoundaryData, LEVELS, MODES, colorFor, contains} from './data.js?v=20261229.4';
+import {Atlas} from './map.js?v=20261229.4';
+import {defaultRulerWidth, distanceText} from './distance.js?v=20261229.4';
+import {drawPreview} from './preview.js?v=20261229.4';
 
 const $ = id => document.getElementById(id);
 const svg = {
@@ -19,6 +19,7 @@ const svg = {
   pin:'<path d="M19 10c0 5-7 10-7 10s-7-5-7-10a7 7 0 1 1 14 0Z"/><circle cx="12" cy="10" r="2.3"/>',
   scope:'<circle cx="12" cy="12" r="7"/><path d="M12 2v5m0 10v5M2 12h5m10 0h5"/>',
   book:'<path d="M12 6a8 8 0 0 0-8-2v14a8 8 0 0 1 8 2 8 8 0 0 1 8-2V4a8 8 0 0 0-8 2Zm0 0v14"/>',
+  external:'<path d="M13 4h7v7m0-7L10 14M9 5H5a1 1 0 0 0-1 1v13a1 1 0 0 0 1 1h13a1 1 0 0 0 1-1v-4"/>',
   trash:'<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 10v7m4-7v7"/>',
   split:'<path d="M12 3v18M5 9l-3 3 3 3m14-6 3 3-3 3M2 12h5m10 0h5"/>',
   clock:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>'
@@ -379,7 +380,15 @@ function renderSettings() {
   if(prefs.fill)boundaries.push(settingField('transparency','着色透明度','range'));
   section('行政区界线',boundaries);
   section('底图与详情',[settingField('basemap','底图样式','select'),settingField('wiki','百科来源','select')]);
-  const help=el('div','settings-links');help.append(action('设置项说明','book',()=>info('help')),action('数据来源','layers',()=>info('sources')));fields.append(help);
+  const links=el('div','settings-links');
+  links.append(action('设置项说明','book',()=>info('help')),action('数据来源','layers',()=>info('sources')));
+  for(const [name,url] of [['GitHub','https://github.com/herobrinein/JieTu'],['Gitee','https://gitee.com/herobrinein/JieTu']]) {
+    const link=el('a','action-pill',name);
+    link.href=url;link.target='_blank';link.rel='noopener noreferrer';
+    link.title='在新标签页打开 '+name;link.prepend(icon('external'));
+    links.append(link);
+  }
+  fields.append(links);
   icons(fields);requestAnimationFrame(paintPreview);
 }
 
