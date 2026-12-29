@@ -2,9 +2,12 @@ package org.jietu.android;
 
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.content.ActivityNotFoundException;
+import android.content.Intent;
 import android.content.SharedPreferences;
 import android.graphics.Color;
 import android.graphics.Typeface;
+import android.net.Uri;
 import android.os.Bundle;
 import android.view.Gravity;
 import android.view.View;
@@ -14,6 +17,7 @@ import android.widget.ScrollView;
 import android.widget.SeekBar;
 import android.widget.Switch;
 import android.widget.TextView;
+import android.widget.Toast;
 
 import java.util.function.Consumer;
 import java.util.function.IntConsumer;
@@ -128,6 +132,8 @@ public final class SettingsActivity extends Activity {
             + "乡镇街道\n在适合的缩放范围展示已有图资。当地缺少街镇资料时，继续显示区县界线。\n\n"
             + "底图与百科\n切换底图样式可改变道路、建筑与标注的显示。百科默认百度百科，打开词条需要联网。"));
         row("数据来源", "›", () -> showPage("数据来源", SOURCES));
+        row("GitHub", "↗", () -> openProject("https://github.com/herobrinein/JieTu"));
+        row("Gitee", "↗", () -> openProject("https://gitee.com/herobrinein/JieTu"));
         row("版本", BuildConfig.VERSION_NAME, null);
         scroll.post(() -> scroll.scrollTo(0, offset));
     }
@@ -205,6 +211,14 @@ public final class SettingsActivity extends Activity {
                 dialog.dismiss();
                 action.accept(which);
             }).setNegativeButton("取消", null).show());
+    }
+
+    private void openProject(String url) {
+        try {
+            startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)));
+        } catch (ActivityNotFoundException | SecurityException error) {
+            Toast.makeText(this, "无法打开项目页面，请检查浏览器设置", Toast.LENGTH_SHORT).show();
+        }
     }
 
     private void row(String label, String value, Runnable click) {
