@@ -1,23 +1,35 @@
-# 界图网页版
+# 界图 · 网页与桌面启动器
 
-浏览器版本沿用 iOS 1.8.2 的区划数据。手机使用底部可折叠面板，平板和桌面使用侧栏。
+[在线打开界图](https://herobrinein.github.io/JieTu/) · [下载 macOS 与 Windows 启动包](https://github.com/herobrinein/JieTu/releases/tag/v1.0#web)
 
-比例尺随视野更新，点击后可用实体尺校准。点击地图右侧的尺子，用 A、B 两个点测量直线距离。地图设置里的预览可切换不同缩放层级，并实时反映线型、着色、地名和中心聚焦。
+界线来自与移动端相同的数据快照。顶部搜索框可查找区划，长按地图查看当前最细层级，右侧尺子支持两点测距。小屏搜索后收起详情，点底部区划名可展开。图例、工具和详情面板保留独立空间，离线状态显示在图例里。
 
-[在线使用界图](https://herobrinein.github.io/JieTu/) · [下载桌面启动包](https://github.com/herobrinein/JieTu/releases/tag/v1.0#web)
+## 本机运行
 
-## 本地运行
+```sh
+python3 -m http.server 4173 --bind 127.0.0.1 --directory dist
+```
 
-桌面分发包提供 Mac 通用版和 Windows x64、ARM64 双架构版。解压后双击 `JieTu Web.app` 或 `Start JieTu.cmd`，即可通过默认浏览器打开。打包脚本在 `launcher/package.sh`，可在装有 Go 1.26 与 Xcode 命令行工具的 Mac 上运行 `bash launcher/package.sh`。
+在浏览器打开 [本机网页](http://127.0.0.1:4173/)。若目录缺少 dist/data，先从相同版本的 iOS 版资源生成。桌面启动包中的 site.zip 也包含同一份 data 目录。
 
-在此目录执行 `python3 -m http.server 4173 --directory dist`，打开 [本地界图](http://127.0.0.1:4173/)。`dist/` 可以部署到支持 HTTPS 的静态托管。浏览器定位需要安全来源和用户授权，设置、区划收藏和视角保存在当前浏览器。
+```sh
+python3 tools/export_data.py /path/to/checked-resources dist/data
+```
+
+macOS 与 Windows 启动包由 `bash launcher/package.sh 输出目录` 在安装了 Go 和 Xcode 的 Mac 上生成。本地启动器只监听回环地址。Web 预览不能代替真机检查。
 
 ## 数据与底图
 
-区划索引、几何和聚焦数据按视野拆分加载。需要从原版重新生成时，使用 Python 3.10 或更新版本，按需安装 `pypinyin` 以补全拼音，把匹配快照的 iOS 数据放到同级 JieTu-ios 目录，然后在此目录执行
+[CTAmap](https://doi.org/10.5281/zenodo.22179207)、[OpenStreetMap](https://www.openstreetmap.org/copyright) 与 [NLSC](https://data.gov.tw/dataset/7442) 参与区划数据整理。接入 [OpenFreeMap](https://openfreemap.org/) 的矢量底图时，绘制前筛选图层，避免把两套行政界叠加。底图和百科仍涉及外部服务。当前版本不加载旧版卫星或非筛选的栅格回退，无法获取底图时仍可看本地区划。图片入口在本机预览地图。地图资料、第三方软件和底图的授权范围需分别核对。
 
-```sh
-python3 tools/export_data.py ../JieTu-ios/JieTu/Resources dist/data
-```
+## 区划图层处理
 
-区划数据来自 [CTAmap](https://doi.org/10.5281/zenodo.22179207)、[OpenStreetMap](https://www.openstreetmap.org/copyright) 和 [台湾地区地方区划开放数据](https://data.gov.tw/dataset/7442)。标准、简洁和深色使用 [OpenFreeMap 矢量底图](https://openfreemap.org/quick_start/)，原生瓦片最高 14 级。矢量渲染不可用或初始加载失败时，自动切换到 [OpenStreetMap 栅格底图](https://operations.osmfoundation.org/policies/tiles/)。卫星底图使用 [Esri](https://www.esri.com/en-us/legal/terms/data-attributions)。网页底图、定位和测距使用 WGS84。百科从区划详情打开，由所选外部网站显示。
+- 省级取景使用完整包围框，海南省、三沙市以及西沙区、南沙区保留离散岛礁。全国视图的南缘越过曾母暗沙。全国视图与缩放到中国大陆局部是两个不同的使用场景。
+- 小岛在多档简化中保留闭合轮廓。台湾省图层、县市图层与乡镇市区图层共用外缘来源，彭佳屿和钓鱼岛附近也能切换到地方图层。地名锚点独立于面数据，不参与点选或测距。台北市按省级行政中心显示，另五市按地级行政中心显示。
+- 香港、澳门的外界与地方分区分开处理。澳门特别行政区的外界包含海域，堂区及填海区仅覆盖相应地方区块。两侧相交点按同一网格编码，街道原始版与县界裁切版分别处理。
+- 长白山天池使用“长白山天池（白头山天池）”全称。注记由两级水体相交部分与吉林省轮廓共同确定，位置只向西北排布。只有在预设比例尺内才显示。
+- 区划资料来自不同时间和比例尺的公开数据。界线、着色与地名用于浏览和比较，不能据此认定行政管辖、土地权属或实地界址。图资来源链接和自动化检查结果不能替代地图审核，项目没有声明取得地图审图号。
+
+## 资料对照
+
+[国务院令第 221 号](https://www.hmo.gov.cn/2026/08/21/ARTIQs4UPhwNh2jSc65woA4v260821.shtml)和[国务院令第 665 号](https://www.hmo.gov.cn/2026/08/21/ARTILryBdEqoiIjAxVYDoRr1260821.shtml)用于行政区域控制点比对。[外交部公布的岛屿坐标](https://www.fmprc.gov.cn/diaoyudao/chn/zrhj/201510/t20151009_8520998.htm)用于资料对照，不用于构造岛屿轮廓。需要正式地图时可访问[自然资源部标准地图服务](https://bzdt.ch.mnr.gov.cn/)。

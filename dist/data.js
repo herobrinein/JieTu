@@ -16,7 +16,9 @@ export const MODES = [['auto','随缩放切换'],['0','省级界线'],['1','地�
 export const PARENT = [null,0,1,2,0,0,0,6];
 
 async function fetchPack(path) {
-  const response = await fetch(new URL('./data/' + path, import.meta.url));
+  const url = new URL('./data/' + path, import.meta.url);
+  url.search = new URL(import.meta.url).search;
+  const response = await fetch(url);
   if (!response.ok) throw new Error(`图资请求失败（${response.status}）`);
   const buffer = new Uint8Array(await response.arrayBuffer());
   if (buffer[0] === 31 && buffer[1] === 139) {
@@ -99,7 +101,10 @@ const normal = (text='') => plain(text).normalize('NFKD').toLowerCase().replace(
 
 export class BoundaryData {
   async load() {
-    const [index, rows] = await Promise.all([fetchPack('index.json.gz'),fetchPack('catalog.json.gz')]);
+    const [index, rows, places] = await Promise.all([
+      fetchPack('index.json.gz'),fetchPack('catalog.json.gz'),fetchPack('PlaceLabels.json')
+    ]);
+    this.places = places;
     this.index = index;
     this.regions = rows.map(([id,level,name,kind,parents,pinyin,english,box,fit,anchor,parent,group,official]) => ({id,level,name:plain(name),kind:plain(kind),parents:plain(parents),pinyin,english,box,fit,anchor,parent,group,official,searchName:normal(name),searchPinyin:normal(pinyin),searchEnglish:normal(english)}));
     this.byID = new Map(this.regions.map(region => [region.id,region]));

@@ -7,6 +7,7 @@ import gzip
 import json
 import math
 import sqlite3
+import shutil
 from collections import defaultdict
 from contextlib import ExitStack, closing
 from pathlib import Path
@@ -135,6 +136,7 @@ def export(resources, output):
             path = f"scopes/{key}.json.gz"
             pack(output / path, [b64(outline), b64(lines)])
             scopes.setdefault(level, []).append([parent, parent_level, round_extent([w, s, e, n]), path])
+        shutil.copyfile(resources / 'PlaceLabels.json', output / 'PlaceLabels.json')
         pack(output / "catalog.json.gz", catalog)
         pack(output / "index.json.gz", {"regions": region_groups, "lines": strokes, "scopes": scopes})
         print(f"Exported {len(catalog)} regions", flush=True)

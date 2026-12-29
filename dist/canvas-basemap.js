@@ -42,14 +42,19 @@ const CanvasBasemap=L.Layer.extend({
     const view=new ol.View({projection:'EPSG:3857',minZoom:0,maxZoom:22,multiWorld:true});
     const renderer=new ol.Map({view,controls:[],interactions:[]});
     this.renderer=renderer;
-    this.request=new AbortController();
-    const signal=this.request.signal;
+    // Some OpenLayers bundles omit TileState. In that case ol-mapbox-style's
+    // custom request loader throws on failed tiles. Its native vector tile
+    // loader already propagates load errors and needs no wrapper.
+    const loader={};
+    if(ol.TileState?.ERROR!==undefined) {
+      this.request=new AbortController();
+      const signal=this.request.signal;
+      loader.transformRequest=url=>new Request(url,{signal});
+    }
 
     this.ready=new Promise((resolve,reject)=>{
       this.finish=resolve;
-      window.olms.apply(renderer.getLayerGroup(),this.options.style,{
-        transformRequest:url=>new Request(url,{signal})
-      }).then(()=>{
+      window.olms.apply(renderer.getLayerGroup(),this.options.style,loader).then(()=>{
         if(this.renderer!==renderer) return;
         const sources=new Set(renderer.getAllLayers().map(layer=>layer.getSource?.()).filter(Boolean));
         let hasTile=false;

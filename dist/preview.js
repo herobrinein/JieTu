@@ -1,4 +1,4 @@
-import {LEVELS, colorFor, boundaryStroke, FILL, overlaps} from './data.js';
+import {LEVELS, colorFor, boundaryStroke, FILL, overlaps} from './data.js?v=20261229.1';
 
 const themes = {
   voyager:['#eeeade','#cadfba','#fffcf6','#9ed7e5','#ffffff'],

@@ -12,8 +12,9 @@ mkdir -p "$output_dir"
 output_dir="$(cd "$output_dir" && pwd)"
 go_binary="${JIETU_GO:-go}"
 version="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$launcher_dir/Info.plist")"
-mac_zip="JieTu-Web-$version-macOS-Universal.zip"
-windows_zip="JieTu-Web-$version-Windows.zip"
+release_name="$(echo "$version" | sed -E 's/^([0-9]+\.[0-9]+)\.0$/\1/')"
+mac_zip="JieTu-Web-$release_name-macOS-Universal.zip"
+windows_zip="JieTu-Web-$release_name-Windows.zip"
 staging="$(mktemp -d "${TMPDIR:-/tmp}/jietu-desktop.XXXXXXXX")"
 trap 'rm -rf "$staging"' EXIT
 

@@ -1,7 +1,7 @@
-import {BoundaryData, LEVELS, MODES, colorFor, contains} from './data.js';
-import {Atlas} from './map.js';
-import {defaultRulerWidth, distanceText} from './distance.js';
-import {drawPreview} from './preview.js';
+import {BoundaryData, LEVELS, MODES, colorFor, contains} from './data.js?v=20261229.1';
+import {Atlas} from './map.js?v=20261229.1';
+import {defaultRulerWidth, distanceText} from './distance.js?v=20261229.1';
+import {drawPreview} from './preview.js?v=20261229.1';
 
 const $ = id => document.getElementById(id);
 const svg = {
@@ -14,7 +14,7 @@ const svg = {
   globe:'<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3 4 5.8 4 9s-1 6-4 9c-3-3-4-6-4-9s1-6 4-9Z"/>',
   tag:'<path d="M3 5h9l8 7-8 7H3V5Z"/><circle cx="7.5" cy="12" r="1"/>',
   ruler:'<rect x="3" y="7" width="18" height="10" rx="2"/><path d="M7 7v4m3-4v2m4-2v4m3-4v2"/>',
-  download:'<path d="M12 4v10m-4-4 4 4 4-4M4 15v5h16v-5"/>',
+  photo:'<rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="9" cy="10" r="2"/><path d="m4 18 5-4 3 2 5-5 4 5"/>',
   'chevron-up':'<path d="m6 15 6-6 6 6"/>','chevron-down':'<path d="m6 9 6 6 6-6"/>','chevron-right':'<path d="m9 6 6 6-6 6"/>',
   pin:'<path d="M19 10c0 5-7 10-7 10s-7-5-7-10a7 7 0 1 1 14 0Z"/><circle cx="12" cy="10" r="2.3"/>',
   scope:'<circle cx="12" cy="12" r="7"/><path d="M12 2v5m0 10v5M2 12h5m10 0h5"/>',
@@ -46,6 +46,7 @@ function write(key,value) {try{localStorage.setItem(`jietu.web.${key}`,JSON.stri
 
 const defaults={mode:'auto',parent:true,focusMode:false,lower:'dash',bold:false,contrast:false,fill:false,transparency:76,names:false,density:'dense',townships:true,basemap:'voyager',wiki:'baidu'};
 const prefs={...defaults,...read('settings',{})};
+if (!['voyager','light','dark'].includes(prefs.basemap)) prefs.basemap='voyager';
 const data=new BoundaryData();
 let selected=null, contextRegion=null, currentTab='browse', nearby=[], legendRows=[], drawer=false;
 let stars=read('favorites',[]).map(entry=>typeof entry==='string'?{id:entry,group:''}:entry).filter(entry=>typeof entry?.id==='string');
@@ -54,6 +55,10 @@ let planTick=0,statusTimer=0;
 let rulerKey, rulerWidth=defaultRulerWidth, rulerFrame;
 let previewZoom=3, previewNames=null, previewTimer;
 const sidebar=document.querySelector('.sidebar');
+const legend=document.querySelector('.legend-card');
+new ResizeObserver(()=>{
+  sidebar.style.setProperty('--legend-height',Math.ceil(legend.getBoundingClientRect().height)+'px');
+}).observe(legend);
 const atlas = new Atlas($('map'),data,prefs,{onPlan,onSelect:selectRegion,onStatus:status,onMeasurement:renderMeasurement});
 
 function status(message) {
@@ -75,10 +80,13 @@ function readRulerWidth() {
 
 function renderScale() {
   rulerFrame=0;
-  const distance=atlas.metersPerPixel()*readRulerWidth();
+  const width=readRulerWidth();
+  if (atlas.rulerWidth!==width) { atlas.rulerWidth=width;atlas.schedulePaint(); }
+  const distance=atlas.metersPerPixel()*width;
   if(!Number.isFinite(distance)||distance<=0) return;
   $('scale-mark').style.width=`${rulerWidth}px`;
-  $('scale-value').textContent=`1 厘米 ≈ ${distanceText(distance)}`;
+  $('scale-value').textContent=distanceText(distance).replace('公里','km').replace('米','m');
+  $('scale').setAttribute('aria-label','比例尺，一厘米约为'+distanceText(distance)+'。打开校准');
   $('scale').hidden=false;
 }
 
@@ -138,21 +146,33 @@ function onPlan(lines,scope,levels) {
     sample.style.setProperty('--tier',colorFor(item.level,prefs.contrast));
     row.append(sample,el('span','',LEVELS[item.level]));box.append(row);
   }
+  const ranks=atlas.centerTypes();
+  if(ranks&1)box.append(el('div','legend-item','◎  省级行政中心'));
+  if(ranks&2)box.append(el('div','legend-item','○  地级行政中心'));
   const mode=MODES.find(([value])=>value===prefs.mode)?.[1]??'随缩放切换';
   $('layer-summary').textContent=scope?`聚焦 ${scope.parent.name}`:mode;
   renderLayerMenu();
   if(!selected&&currentTab==='browse') {
     const revision=++planTick;
     const view=atlas.viewport();
+    if (atlas.isOverview(view.box)) {
+      contextRegion=null;nearby=data.byLevel[0];renderPanel();return;
+    }
     nearby=data.candidates(levels.slice(-1),view.box).filter(region=>contains(view.box,region.anchor)).slice(0,7);
     if(scope){contextRegion=scope.parent;renderPanel();return;}
     data.locate(view.point,[0]).then(region=>{if(revision===planTick&&!selected){contextRegion=region;renderPanel();}}).catch(()=>{});
   }
 }
 
+function regionSummary(region) {
+  if(['810000','820000'].includes(region.id))return '特别行政区 · 含海域';
+  if(region.level===6 && region.kind.endsWith('行政中心'))return '台湾省 · '+region.kind;
+  return region.parents||region.kind||LEVELS[region.level];
+}
+
 function row(region,click=()=>selectRegion(region,true)) {
   const button=action('',null,click,'region-row');
-  const label=el('span');label.append(el('strong','',region.name),el('small','',region.parents||region.kind||LEVELS[region.level]));
+  const label=el('span');label.append(el('strong','',region.name),el('small','',regionSummary(region)));
   button.append(icon('pin'),label,icon('chevron-right'));return button;
 }
 
@@ -195,14 +215,27 @@ function editStar(region,favorite) {
 
 function renderPanel() {
   const panel=$('panel-content');
+  $('browse-caption').textContent=selected?.name??'区划';
   if(!data.index) return;
   panel.replaceChildren();
   if(currentTab==='saved'){renderSaved(panel);icons(panel);return;}
   const region=selected??contextRegion;
+  if (!selected && atlas.isOverview()) {
+    const heading=el('div','region-head');
+    const summary=el('div');
+    summary.append(el('h1','','全国区划概览'),el('p','','选择省级区划，查看范围与下辖地区'));
+    heading.append(summary);
+    const ref=el('a','action-pill','对照官方中国地图');
+    ref.href='https://www.mfa.gov.cn/web/ziliao_674904/zgdt/';
+    ref.target='_blank';ref.rel='noopener noreferrer';
+    panel.append(heading,ref,el('div','list-heading','省级行政区'));
+    for(const item of data.byLevel[0])panel.append(row(item));
+    icons(panel);return;
+  }
   const header=el('div','region-head');
   const text=el('div');
   if(selected)text.append(el('span','region-chip',LEVELS[region.level].replace('界线','')));
-  text.append(el('h1','',region?.name??'浏览区划'),el('p','',selected?(region.parents||region.kind||LEVELS[region.level]):(region?'当前地图视野':'搜索地点或在地图上选择区划')));
+  text.append(el('h1','',region?.name??'浏览区划'),el('p','',selected?(regionSummary(region)):(region?'当前地图视野':'搜索地点或在地图上选择区划')));
   header.append(text);
   if(selected)header.append(iconButton('关闭区划详情','x',()=>{selected=null;atlas.select(null,false);renderPanel();atlas.queueRefresh();}));
   panel.append(header);
@@ -239,7 +272,9 @@ function selectRegion(region,move=true,point) {
   if(!region)return;
   if(atlas.measurement)atlas.setMeasurement(false);
   selected=region;
-  tab('browse',innerWidth<=680);
+  // Keep the complete search result visible. Long press still opens details.
+  if(move)showDrawer(false);
+  tab('browse',!move && innerWidth<=680);
   atlas.select(region,move,point).catch(error=>status(error.message));
 }
 
@@ -291,7 +326,7 @@ function toggleLayers(open) {
 
 const menus={
   mode:MODES,lower:[['dash','短虚线'],['dots','点线']],density:[['sparse','精简'],['standard','标准'],['dense','密集']],
-  basemap:[['voyager','标准 · 矢量'],['light','简洁 · 矢量'],['dark','深色 · 矢量'],['osm','OpenStreetMap'],['satellite','卫星影像']],
+  basemap:[['voyager','标准 · 矢量'],['light','简洁 · 矢量'],['dark','深色 · 矢量']],
   wiki:[['baidu','百度百科'],['wikipedia','中文维基百科']]
 };
 
@@ -371,10 +406,13 @@ function info(kind) {
   };
   $('info-title').textContent=kind==='sources'?'数据来源':'设置项说明';
   if(kind==='sources') {
+    add('区划资料与对照','区划界线和地名供浏览参考，不能用于定界。港澳行政区域包含海域，澳门堂区和填海区另作地方分区。核对行政区域请查阅相应的批准图。',
+      [['中国地图','https://www.mfa.gov.cn/web/ziliao_674904/zgdt/'],['钓鱼岛及部分附属岛屿公布坐标','https://www.fmprc.gov.cn/diaoyudao/chn/zrhj/201510/t20151009_8520998.htm'],['香港行政区域图','https://www.hmo.gov.cn/2026/08/21/ARTIQs4UPhwNh2jSc65woA4v260821.shtml'],
+       ['澳门行政区域图','https://www.hmo.gov.cn/2026/08/21/ARTILryBdEqoiIjAxVYDoRr1260821.shtml']]);
     add('省、市及区县','CTAmap v2.0 的 2025 年末区划，经过线段合并和缩放级别简化。',[['数据与引用','https://doi.org/10.5281/zenodo.22179207'],['CC BY 4.0','https://creativecommons.org/licenses/by/4.0/']]);
     add('乡镇街道、香港与澳门','OpenStreetMap 中国区域快照。图资覆盖随地区而异。',[['OpenStreetMap 贡献者 · ODbL','https://www.openstreetmap.org/copyright'],['Geofabrik 快照','https://download.geofabrik.de/asia/china/']]);
     add('台湾地区地方区划','国土测绘中心 2025 年 3 月 18 日版县市与乡镇市区图资的转换版。',[['县市界线','https://data.gov.tw/dataset/7442'],['乡镇市区界线','https://data.gov.tw/dataset/7441'],['资料开放授权','https://data.gov.tw/license']]);
-    add('网页底图','标准、简洁和深色使用 OpenFreeMap 矢量底图。备用栅格底图来自 OpenStreetMap，卫星影像来自 Esri。',[['OpenFreeMap','https://openfreemap.org/'],['OpenMapTiles','https://openmaptiles.org/'],['OpenStreetMap 底图署名','https://www.openstreetmap.org/copyright'],['Esri 数据署名','https://www.esri.com/en-us/legal/terms/data-attributions']]);
+    add('网页底图','标准、简洁和深色都使用经过图层筛选的 OpenFreeMap。全国概览仅绘制本地区划，底图失败时保留本地界线。',[['OpenFreeMap','https://openfreemap.org/'],['OpenMapTiles','https://openmaptiles.org/'],['OpenStreetMap','https://www.openstreetmap.org/copyright']]);
   } else {
     add('地图预览','示意地图随设置即时更新。自动层级可用加号和减号体验缩放后的区划变化。调整地名密度时会短暂显示地名。');
     add('显示上级界线','当缩放进入下一级时，上一级用实线，当前一级可以用短虚线或点线。');
@@ -458,10 +496,14 @@ $('measure-end').onclick=()=>{atlas.setMeasurement(false);$('measure').focus();}
 $('locate').onclick=()=>locate();
 $('zoom-in').onclick=()=>atlas.map.zoomIn();
 $('zoom-out').onclick=()=>atlas.map.zoomOut();
-$('nationwide').onclick=()=>{selected=null;atlas.select(null,false);if(['3','off'].includes(prefs.mode))updatePrefs('mode','auto');atlas.nationwide();tab('browse');};
+$('nationwide').onclick=()=>{showDrawer(false);selected=null;contextRegion=null;atlas.focused=null;atlas.select(null,false);if(!['0','auto'].includes(prefs.mode))updatePrefs('mode','auto');atlas.nationwide();tab('browse');};
 $('show-names').onclick=()=>updatePrefs('names',!prefs.names);
 $('show-names').setAttribute('aria-pressed',String(prefs.names));
-$('export').onclick=()=>{const tiles=atlas.exportImage();if(!tiles)status('已导出区划图层，当前底图瓦片不可用');};
+$('export').onclick=()=>{
+  $('review-image').src=atlas.previewImage();
+  $('review-dialog').showModal();
+};
+$('review-dialog').addEventListener('close',()=>$('review-image').removeAttribute('src'));
 $('layers-open').onclick=()=>toggleLayers($('layer-menu').hidden);
 $('panel-toggle').onclick=()=>showDrawer(!drawer);
 $('status').onclick=()=>status();
