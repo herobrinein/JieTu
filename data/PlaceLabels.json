@@ -1,0 +1,217 @@
+[
+  {
+    "name": "钓鱼岛",
+    "lon": 123.476593,
+    "lat": 25.743475,
+    "side": 1,
+    "minimum": 0,
+    "maximum": 30000
+  },
+  {
+    "name": "赤尾屿",
+    "lon": 124.558899,
+    "lat": 25.922699,
+    "side": 1,
+    "minimum": 0,
+    "maximum": 30000
+  },
+  {
+    "name": "曾母暗沙",
+    "lon": 112.263051,
+    "lat": 3.957083,
+    "side": 1,
+    "minimum": 0,
+    "maximum": 30000
+  },
+  {
+    "name": "黄岩岛",
+    "lon": 117.796813,
+    "lat": 15.171674,
+    "side": 1,
+    "minimum": 0,
+    "maximum": 30000
+  },
+  {
+    "name": "东沙群岛",
+    "lon": 116.718026,
+    "lat": 20.703836,
+    "side": 1,
+    "minimum": 50,
+    "maximum": 30000
+  },
+  {
+    "name": "西沙群岛",
+    "lon": 112.525068,
+    "lat": 16.037244,
+    "side": -1,
+    "minimum": 250,
+    "maximum": 30000
+  },
+  {
+    "name": "中沙群岛",
+    "lon": 114.747685,
+    "lat": 16.194063,
+    "side": 1,
+    "minimum": 250,
+    "maximum": 30000
+  },
+  {
+    "name": "南沙群岛",
+    "lon": 114.637638,
+    "lat": 8.871378,
+    "side": -1,
+    "minimum": 350,
+    "maximum": 30000
+  },
+  {
+    "name": "黄尾屿",
+    "lon": 123.681988,
+    "lat": 25.924228,
+    "side": -1,
+    "minimum": 0,
+    "maximum": 2300
+  },
+  {
+    "name": "七星岩",
+    "lon": 120.826451,
+    "lat": 21.75654,
+    "side": 1,
+    "minimum": 1,
+    "maximum": 2300
+  },
+  {
+    "name": "彭佳屿",
+    "lon": 122.078408,
+    "lat": 25.627994,
+    "side": 1,
+    "minimum": 1,
+    "maximum": 870
+  },
+  {
+    "name": "兰屿",
+    "lon": 121.543094,
+    "lat": 22.041971,
+    "side": 1,
+    "minimum": 3,
+    "maximum": 1100
+  },
+  {
+    "name": "绿岛",
+    "lon": 121.49147,
+    "lat": 22.655501,
+    "side": 1,
+    "minimum": 3,
+    "maximum": 850
+  },
+  {
+    "name": "澎湖列岛",
+    "lon": 119.651253,
+    "lat": 23.592418,
+    "side": -1,
+    "minimum": 100,
+    "maximum": 2200
+  },
+  {
+    "name": "北小岛",
+    "lon": 123.541367,
+    "lat": 25.73059,
+    "side": 1,
+    "minimum": 1,
+    "maximum": 120
+  },
+  {
+    "name": "南小岛",
+    "lon": 123.549869,
+    "lat": 25.722744,
+    "side": 1,
+    "minimum": 1,
+    "maximum": 120
+  },
+  {
+    "name": "北屿",
+    "lon": 123.543893,
+    "lat": 25.781436,
+    "side": 1,
+    "minimum": 1,
+    "maximum": 95
+  },
+  {
+    "name": "南屿",
+    "lon": 123.56711,
+    "lat": 25.755333,
+    "side": 1,
+    "minimum": 1,
+    "maximum": 95
+  },
+  {
+    "name": "飞屿、飞仔岛",
+    "lon": 123.506667,
+    "lat": 25.735,
+    "side": -1,
+    "minimum": 8,
+    "maximum": 55
+  },
+  {
+    "name": "长白山天池（白头山天池）",
+    "lon": 128.0521,
+    "lat": 42.01517,
+    "side": -1,
+    "minimum": 0,
+    "maximum": 150,
+    "placement": "northwest"
+  },
+  {
+    "name": "台北市",
+    "rank": 1,
+    "lon": 121.56372,
+    "lat": 25.03755,
+    "side": 1,
+    "minimum": 110,
+    "maximum": 2150
+  },
+  {
+    "name": "新北市",
+    "rank": 2,
+    "lon": 121.4657,
+    "lat": 25.01204,
+    "side": -1,
+    "minimum": 110,
+    "maximum": 2150
+  },
+  {
+    "name": "桃园市",
+    "rank": 2,
+    "lon": 121.30168,
+    "lat": 24.99392,
+    "side": -1,
+    "minimum": 110,
+    "maximum": 2150
+  },
+  {
+    "name": "台中市",
+    "rank": 2,
+    "lon": 120.64774,
+    "lat": 24.16304,
+    "side": -1,
+    "minimum": 110,
+    "maximum": 2150
+  },
+  {
+    "name": "台南市",
+    "rank": 2,
+    "lon": 120.18494,
+    "lat": 22.99127,
+    "side": -1,
+    "minimum": 110,
+    "maximum": 2150
+  },
+  {
+    "name": "高雄市",
+    "rank": 2,
+    "lon": 120.31197,
+    "lat": 22.62035,
+    "side": 1,
+    "minimum": 110,
+    "maximum": 2150
+  }
+]

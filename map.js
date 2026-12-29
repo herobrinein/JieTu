@@ -1,11 +1,11 @@
-import {LEVELS, PARENT, FILL, colorFor, boundaryStroke, overlaps, contains, area, intersection, inPolygon} from './data.js';
-import {distanceBetween, measureLine} from './distance.js';
+import {LEVELS, PARENT, FILL, colorFor, boundaryStroke, overlaps, contains, area, intersection, inPolygon} from './data.js?v=20261229.1';
+import {distanceBetween, measureLine} from './distance.js?v=20261229.1';
 
-const NATIONAL = [[17.8,73.5],[53.6,135.1]];
+const NATIONAL = [[3.3,73.0],[54.1,135.5]];
 const REGIONS = [
   [4,[113.80,22.11,114.52,22.575],150000],
-  [5,[113.50,22.08,113.615,22.24],72000],
-  [6,[118.95,21.83,122.22,25.4],940000]
+  [5,[113.50,22.06,113.65,22.24],72000],
+  [6,[119.30,21.74,122.22,25.66],940000]
 ];
 const L = window.L;
 const spanLevel = (span, last) => {
@@ -21,7 +21,7 @@ const detailFor = (level, span) => {
 };
 const tileCredit = '<a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors</a>';
 const nlscCredit = '<a href="https://data.gov.tw/dataset/7442" target="_blank" rel="noopener">台湾地区地方区划 · NLSC</a>';
-const osmTiles = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
+
 const vectorStyles = {voyager:'liberty', light:'positron', dark:'dark'};
 const vectorCredit = '<a href="https://openfreemap.org/" target="_blank" rel="noopener">OpenFreeMap</a> · <a href="https://openmaptiles.org/" target="_blank" rel="noopener">© OpenMapTiles</a> · ' + tileCredit;
 const VectorLayer = window.MaplibreGLLeaflet?.MaplibreGL;
@@ -31,12 +31,39 @@ const BasemapVectorLayer = VectorLayer?.extend({
     else this.getContainer()?.remove();
   }
 });
-const imageryTiles = 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}';
-const imageryCredit = '<a href="https://www.esri.com/en-us/legal/terms/data-attributions" target="_blank" rel="noopener">Imagery © Esri, Maxar, Earthstar Geographics, and the GIS User Community</a>';
-const basemapFilters = {
-  light:'saturate(.48) contrast(.84) brightness(1.14)',
-  dark:'invert(.91) hue-rotate(180deg) saturate(.76) brightness(.98)'
-};
+// Both renderers receive the same inspected object. Never draw the provider's
+// boundary or administrative label layers, even briefly during a style swap.
+export function reviewStyle(style) {
+  if (style?.version!==8 || !Array.isArray(style.layers) || style.imports?.length)
+    throw new Error('无法核对底图样式');
+  const normalizedNames = [
+    'Hong Kong','香港特别行政区',['Macau','Macao'],'澳门特别行政区',
+    'Vladivostok','符拉迪沃斯托克（海参崴）','Ussuriysk','乌苏里斯克（双城子）',
+    'Khabarovsk','哈巴罗夫斯克（伯力）','Blagoveshchensk','布拉戈维申斯克（海兰泡）',
+    'Nerchinsk','涅尔琴斯克（尼布楚）',['Nikolayevsk-on-Amur','Nikolaevsk-on-Amur'],'尼古拉耶夫斯克（庙街）'
+  ];
+  const english=['coalesce',['get','name:en'],['get','name_en'],['get','name:latin'],['get','name'],''];
+  const physical=new Set(['water','waterway','landuse','landcover','park','aeroway',
+    'transportation','building','transportation_name','poi','aerodrome_label']);
+  const placeIDs=new Set(['label_village','label_town','label_city','place_suburb',
+    'place_village','place_town','place_city','place_city_large']);
+  const layers=style.layers.flatMap(layer=>{
+    const source=layer['source-layer'];
+    if (layer.type==='background' || physical.has(source)) return [layer];
+    if (source!=='place' || !placeIDs.has(layer.id)) return [];
+    const local=['match',['get','class'],['village','town','city','suburb'],true,false];
+    const filter=['all',local,['!=',['get','capital'],2]];
+    // Suppress overlapping external city labels while our two-tier key is present.
+    const city=['match',english,['Taipei','New Taipei','Taoyuan District','Tainan','Taichung','Kaohsiung'],true,false];
+    filter.push(['any',['!',city],['<',['zoom'],6],['>=',['zoom'],11]]);
+    if(layer.filter)filter.push(layer.filter);
+    const layout={...layer.layout,'text-field':['match',english,...normalizedNames,
+       ['coalesce',['get','name:zh-Hans'],['get','name:zh'],layer.layout?.['text-field']??['get','name']]]};
+    return [{...layer,layout,filter}];
+  });
+  if(!layers.some(l=>l['source-layer']==='water')) throw new Error('不支持的底图结构');
+  return {...style,layers};
+}
 const parentFor = (level, span, coast) => {
   const above = PARENT[level];
   if (above === null) return null;
@@ -94,7 +121,7 @@ export class Atlas {
   }
 
   useBasemap() {
-    const name=this.settings.basemap;
+    const name=Object.hasOwn(vectorStyles,this.settings.basemap)?this.settings.basemap:'voyager';
     if (this.baseName===name) return;
     clearTimeout(this.vectorTimer);
     if(this.base) this.map.removeLayer(this.base);
@@ -102,23 +129,33 @@ export class Atlas {
     this.vectorReady=false;
     const request=this.basemapRequest=Symbol();
     this.baseName=name;
-    this.element.classList.toggle('dark-map',name==='dark'||name==='satellite');
-    if(vectorStyles[name]) this.useVectorBasemap(name,request);
-    else this.useRasterBasemap(name);
+    this.element.classList.toggle('dark-map', name==='dark');
+    this.useVectorBasemap(name,request);
   }
 
-  useRasterBasemap(name) {
-    const imagery=name==='satellite';
-    this.base=L.tileLayer(imagery?imageryTiles:osmTiles,{
-      attribution:imagery?imageryCredit:tileCredit,crossOrigin:'anonymous',
-      maxNativeZoom:imagery?18:19,maxZoom:19,keepBuffer:2,noWrap:true
-    }).addTo(this.map);
-    this.map.getPane('tilePane').style.filter=basemapFilters[name]??'';
-    this.element.dataset.basemap=imagery?'satellite':'raster';
+  showOutlines(request) {
+    if(this.basemapRequest!==request)return;
+    clearTimeout(this.vectorTimer);
+    if(this.base)this.map.removeLayer(this.base);
+    this.base=null;
+    this.vectorReady=false;
+    this.element.dataset.basemap='outlines';
+    // The offline notice is inside the legend and never covers the selected map.
   }
 
-  useVectorBasemap(name,request) {
-    const style=`https://tiles.openfreemap.org/styles/${vectorStyles[name]}`;
+  async useVectorBasemap(name,request) {
+    this.element.dataset.basemap='vector-loading';
+    let style;
+    try {
+      const response=await fetch(`https://tiles.openfreemap.org/styles/${vectorStyles[name]}`,
+        {signal:AbortSignal.timeout(10000)});
+      if(!response.ok)throw new Error('底图服务暂不可用');
+      style=reviewStyle(await response.json());
+    } catch(error) {
+      this.showOutlines(request);
+      return;
+    }
+    if(this.basemapRequest!==request)return;
     let layer, styleReady=false;
     const fallback=(error)=>{
       if(this.basemapRequest!==request||this.base!==layer) return;
@@ -135,7 +172,6 @@ export class Atlas {
       fallback();
       return;
     }
-    this.element.dataset.basemap='vector-loading';
     layer=new BasemapVectorLayer({
       style,
       attributionControl:{customAttribution:vectorCredit}, renderWorldCopies:false,
@@ -168,13 +204,13 @@ export class Atlas {
       if(!active()) return;
       clearTimeout(this.vectorTimer);
       if(this.base) this.map.removeLayer(this.base);
-      this.useRasterBasemap(name);
+      this.base=null;
+      this.showOutlines(request);
       if(error) console.warn('OpenFreeMap:',error);
-      this.events.onStatus('OpenFreeMap 暂时不可用，已切换到 OpenStreetMap');
     };
     this.vectorTimer=setTimeout(fallback,12000);
     try {
-      const {createCanvasBasemap}=await import('./canvas-basemap.js');
+      const {createCanvasBasemap}=await import('./canvas-basemap.js?v=20261229.1');
       if(!active()) return;
       const layer=await createCanvasBasemap({style,attribution:vectorCredit});
       if(!active()) return;
@@ -234,9 +270,34 @@ export class Atlas {
     return {box,point,span:Math.max(width,height)};
   }
 
+  isOverview(box=this.viewport().box) {
+    return this.payload.levels.length===1 && this.payload.levels[0]===0 &&
+      box[0]<=73.51 && box[2]>=135.08 && box[1]<=3.84 && box[3]>=53.56;
+  }
+
+  separateOverview(box) {
+    // Whole-region images, including the southern groups, should not be
+    // combined with an unrelated provider's depiction of neighboring coasts.
+    return this.payload.levels.length===1 && this.payload.levels[0]===0 &&
+      box[0]<=109.46 && box[2]>=117.84 && box[1]<=3.84 && box[3]>=19.54;
+  }
+
+  centerTypes() {
+    if(this.payload.scope || this.measurement || !this.payload.lines.length)return 0;
+    const {box}=this.viewport(),scale=this.metersPerPixel();
+    return (this.data.places??[]).reduce((r,p)=>p.rank && contains(box,[p.lon,p.lat]) &&
+      p.minimum<=scale && scale<=p.maximum ? r|p.rank : r,0);
+  }
+
   levelPlan(box,span) {
     const mode=this.settings.mode;
-    const fullFit=Math.max(61.6/(box[2]-box[0]),35.8/(box[3]-box[1]));
+    const size=this.map.getSize();
+    const {paddingTopLeft:[left,top],paddingBottomRight:[right,bottom]}=this.viewPadding(true);
+    const panelWidth=left+right, heightInset=top+bottom;
+    const sw=this.map.latLngToContainerPoint(NATIONAL[0]);
+    const ne=this.map.latLngToContainerPoint(NATIONAL[1]);
+    const fullFit=Math.max((ne.x-sw.x)/Math.max(1,size.x-panelWidth),
+      (sw.y-ne.y)/Math.max(1,size.y-heightInset));
     if (mode==='off' || fullFit<0.65) return {levels:[],coast:0};
     if (mode==='0') return {levels:[0],coast:0};
     const last=this.autoLevel ?? 0;
@@ -248,7 +309,8 @@ export class Atlas {
     if (!this.settings.townships && active===3) active=2;
     const local=[];
     for (const [level,extent,range] of REGIONS) {
-      if (span>range || !overlaps(extent,box)) continue;
+      const islands=level===6 && overlaps([123.40,25.69,124.59,25.96],box);
+      if (span>range || (!islands && !overlaps(extent,box))) continue;
       local.push(level===6 && this.settings.townships && mode!=='1' && span<145000 ? 7:level);
     }
     const coast=local.includes(6)||local.includes(7)?4:(local.includes(4)?1:0)+(local.includes(5)?2:0);
@@ -313,7 +375,7 @@ export class Atlas {
       this.updateAttribution(visible);
       this.schedulePaint();
       this.events.onPlan(lines.filter(line=>line.paths.some(path=>overlaps(path.box,box))),scope,visible);
-      if (!this.settings.names && !this.namesHeld && !this.settings.fill) return;
+      if (!this.settings.names && !this.namesHeld && !this.settings.fill && !this.separateOverview(box)) return;
       const hidden = new Set();
       if (levels.includes(4)) hidden.add('810000');
       if (levels.includes(5)) hidden.add('820000');
@@ -382,6 +444,61 @@ export class Atlas {
     this.drawOverlay(context,size,point,box);
   }
 
+  drawOffshore(context,size,point,box) {
+    const sites=this.data.places?.filter(p=>contains(box,[p.lon,p.lat]));
+    if(!sites?.length)return;
+    const scale=this.metersPerPixel();
+    const markers=sites.filter(p=>scale>=p.minimum&&scale<=p.maximum)
+      .map(p=>({...p,xy:point(p.lon,p.lat)}));
+    if(!markers.length)return;
+    const occupied=markers.map(({xy:[x,y]})=>[x-4,y-4,x+4,y+4]);
+    // The DOM controls float above the canvas. Try the other side of an island
+    // when the preferred annotation would otherwise be underneath a control.
+    const frame=this.element.getBoundingClientRect();
+    for (const el of this.element.parentElement.querySelectorAll(
+       '.legend-card,.map-tools,.sidebar,.leaflet-control-attribution,.measurement-card')) {
+      const rect=el.getBoundingClientRect();
+      if(rect.width && rect.height)occupied.push([rect.left-frame.left-3,rect.top-frame.top-3,
+        rect.right-frame.left+3,rect.bottom-frame.top+3]);
+    }
+    const font=size.x>640 && size.y>500 ? 12:10.5, step=font+5;
+    context.save();
+    context.font=`600 ${font}px -apple-system,"PingFang SC","Microsoft YaHei",sans-serif`;
+    context.textBaseline='middle';context.textAlign='left';context.fillStyle='#173b5c';
+    context.setLineDash([]);context.lineJoin='round';
+    for(const {name,side,rank,placement,xy:[x,y]} of markers){
+      if(rank){
+        const radius=rank===1?4:2.7;
+        context.beginPath();context.arc(x,y,radius,0,2*Math.PI);
+        context.fillStyle='white';context.fill();context.strokeStyle='#173b5c';context.lineWidth=1.3;context.stroke();
+        context.fillStyle='#173b5c';
+        if(rank===1){context.beginPath();context.arc(x,y,1.65,0,2*Math.PI);context.fill();}
+      }
+      const title=name==='黄岩岛' && scale*(this.rulerWidth||38)<40000 ? '黄岩岛（民主礁）':name;
+      const width=context.measureText(title).width;
+      const broad=scale>2300,indent=broad && name.endsWith('群岛')?18:10;
+      const prefer=broad && ['赤尾屿','中沙群岛'].includes(name)?-step:0;
+      const locked=placement==='northwest';
+      if(locked&&(width+indent+3>180||1.5*step+2>44))continue;
+      place:for(const direction of locked?[-1]:[side,-side]){
+        for(const dy of locked?[-step]:[prefer,0,-step,step,-step*2,step*2]){
+          const left=direction===1?x+indent:x-indent-width;
+          const rect=[left-2,y+dy-step/2,left+width+2,y+dy+step/2];
+          if(rect[0]<3||rect[1]<4||rect[2]>size.x-3||rect[3]>size.y-6
+             ||occupied.some(other=>overlaps(other,rect)))continue;
+          if(dy||indent>10){
+            context.lineWidth=.85;context.strokeStyle='#173b5cad';context.beginPath();
+            context.moveTo(x+direction*4,y);context.lineTo(x+direction*(indent-2),y+dy);context.stroke();
+          }
+          context.lineWidth=2.5;context.strokeStyle='#fffffff0';
+          context.strokeText(title,left,y+dy);context.fillText(title,left,y+dy);
+          occupied.push(rect);break place;
+        }
+      }
+    }
+    context.restore();
+  }
+
   drawOverlay(context,size,point,box) {
     const {lines,labels,scope}=this.payload;
     const visibleSelection=this.selection && (!scope||this.selection.region.id===scope.parent.id||this.selection.region.parent===scope.parent.id);
@@ -390,6 +507,13 @@ export class Atlas {
       this.addPaths(context,paths,point,box,true);
       context.globalAlpha=alpha;context.fillStyle=color;context.fill('evenodd');context.globalAlpha=1;
     };
+    // A country-wide overview uses this single set of province outlines. Avoid
+    // adding foreign coastlines from a second, unrelated base at this scale.
+    if (this.separateOverview(box)) {
+      context.fillStyle=this.baseName==='dark'?'#172940':'#edf4fc';
+      context.fillRect(0,0,size.x,size.y);
+      for (const {shape} of labels) if (shape) drawFill(shape.paths,this.baseName==='dark'?'#2d475b':'#ffffff',1);
+    }
     if (this.settings.fill && !this.focused && !this.junction) {
       context.save();
       if(scope){this.addPaths(context,scope.rim,point,box,true);context.clip('evenodd');}
@@ -419,6 +543,7 @@ export class Atlas {
       context.strokeStyle='white';context.lineWidth=6;context.stroke();
       context.strokeStyle='#e88a15';context.lineWidth=3.7;context.stroke();
     }
+    if(!scope && !this.junction && !this.measurement && lines.length) this.drawOffshore(context,size,point,box);
     if(this.settings.names||this.namesHeld||this.junction) this.drawNames(context,size,point,box);
     if(this.location) {
       const [x,y]=point(this.location.lon,this.location.lat);
@@ -553,21 +678,35 @@ export class Atlas {
     this.selection=null;
     this.selectedID=region?.id;
     if(!region){this.schedulePaint();return;}
-    if(move) this.fit(region.fit);
+    if(move) this.fit(region.level===0 || ['460300','460302','460303'].includes(region.id) ? region.box : region.fit);
     const shape=await this.data.geometry(region);
     if(shape&&this.selectedID===region.id) this.selection={region,shape,point};
     this.schedulePaint();
   }
 
+  viewPadding(nationwide=false) {
+    const {x:width,y:height}=this.map.getSize();
+    if (innerWidth>680) {
+      const left=innerWidth<=900?296:342;
+      return {paddingTopLeft:[left,22],paddingBottomRight:[80,54]};
+    }
+    // On short landscape screens put the legend beside the map instead of above it.
+    // The bottom clearance includes the collapsed detail panel and attribution.
+    const bottom=Math.min(113,Math.floor(height*.29));
+    if(width>=505 && height<455) {
+      return {paddingTopLeft:[229,14],paddingBottomRight:[61,bottom]};
+    }
+    const top=Math.min(nationwide?166:244,Math.floor(height*.44));
+    return {paddingTopLeft:[14,top],paddingBottomRight:[62,bottom]};
+  }
+
   fit([w,s,e,n]) {
     if(![w,s,e,n].every(Number.isFinite)) return;
-    const desktop=innerWidth>680;
-    this.map.fitBounds([[s,w],[n,e]],{maxZoom:15,paddingTopLeft:desktop?[340,36]:[25,95],paddingBottomRight:desktop?[60,60]:[24,115],animate:false});
+    this.map.fitBounds([[s,w],[n,e]],{maxZoom:15,...this.viewPadding(),animate:false});
   }
 
   nationwide() {
-    const desktop=innerWidth>680;
-    this.map.fitBounds(NATIONAL,{paddingTopLeft:desktop?[330,20]:[10,50],paddingBottomRight:desktop?[45,52]:[27,68],animate:false});
+    this.map.fitBounds(NATIONAL,{...this.viewPadding(true),animate:false});
   }
 
   async showJunction() {
@@ -604,17 +743,31 @@ export class Atlas {
     return false;
   }
 
-  exportImage() {
+  previewImage() {
     this.paint();
     const size=this.map.getSize();
     const ratio=this.canvas.width/size.x;
     const output=document.createElement('canvas');
-    output.width=this.canvas.width;output.height=this.canvas.height+Math.round(62*ratio);
+    const {box}=this.viewport();
     const context=output.getContext('2d');
+    // Place the complete legend below the image. Use the same visible tiers
+    // as the map itself and wrap them independently of the map's aspect ratio.
+    const rowItems=[],seen=new Set();
+    context.font='12px sans-serif';
+    let x=55,y=21;
+    for (const layer of [...this.payload.lines].reverse()) {
+      if (seen.has(layer.level)||!layer.paths.some(path=>overlaps(path.box,box))) continue;
+      seen.add(layer.level);
+      const name=LEVELS[layer.level],w=context.measureText(name).width+38;
+      if (x+w>size.x-8) { x=14;y+=20; }
+      rowItems.push({name,x,y,level:layer.level,lower:layer.lower});x+=w;
+    }
+    const ranks=this.centerTypes();
+    const height=y+(ranks?76:56);
+    output.width=this.canvas.width;output.height=this.canvas.height+Math.round(height*ratio);
     const mapRect=this.element.getBoundingClientRect();
     const vectorCanvas=this.vectorReady?this.base.getCanvas?.():null;
     const canvasBasemap=this.vectorReady&&this.base.drawTo?this.base:null;
-    const rasterTiles=[...this.element.querySelectorAll('.leaflet-tile-loaded')].filter(tile=>tile.complete&&tile.naturalWidth);
     const draw=(withBase)=>{
       context.setTransform(ratio,0,0,ratio,0,0);
       context.fillStyle=this.element.classList.contains('dark-map')?'#24364b':'#dceaf2';context.fillRect(0,0,size.x,size.y);
@@ -624,34 +777,33 @@ export class Atlas {
         context.drawImage(vectorCanvas,rect.left-mapRect.left,rect.top-mapRect.top,rect.width,rect.height);
       } else if(withBase&&canvasBasemap) {
         canvasBasemap.drawTo(context,mapRect);
-      } else if(withBase) {
-        if('filter' in context)context.filter=basemapFilters[this.baseName]??'none';
-        for(const tile of rasterTiles) {
-          const rect=tile.getBoundingClientRect();
-          context.drawImage(tile,rect.left-mapRect.left,rect.top-mapRect.top,rect.width,rect.height);
-        }
       }
       context.restore();
       context.drawImage(this.canvas,0,0,size.x,size.y);
-      context.fillStyle='#f6f9fd';context.fillRect(0,size.y,size.x,62);
-      context.fillStyle='#1b334c';context.font='700 15px sans-serif';context.fillText('界图',14,size.y+22);
-      let x=56;
+      context.fillStyle='#f6f9fd';context.fillRect(0,size.y,size.x,height);
+      context.fillStyle='#1b334c';context.font='700 15px sans-serif';context.fillText('界图',14,size.y+21);
       context.font='12px sans-serif';
-      for(const layer of this.payload.lines.filter(line=>line.paths.length)) {
-        context.fillStyle=colorFor(layer.level,this.settings.contrast);context.fillRect(x,size.y+13,13,4);
-        const name=LEVELS[layer.level];context.fillText(name,x+17,size.y+19);x+=context.measureText(name).width+32;
+      for(const item of rowItems) {
+        const spec=boundaryStroke(item.level,item.lower,this.settings);
+        const top=size.y+item.y;
+        context.strokeStyle=spec.color;context.setLineDash(spec.dash);
+        context.lineWidth=spec.width;context.lineCap='round';
+        context.beginPath();context.moveTo(item.x,top-4);context.lineTo(item.x+19,top-4);context.stroke();
+        context.fillStyle='#1b334c';context.fillText(item.name,item.x+25,top);
       }
       context.fillStyle='#405873';
       context.font='11px sans-serif';
-      const credit=withBase&&this.vectorReady?'CTAmap · NLSC · OpenFreeMap · © OpenMapTiles · © OpenStreetMap':
-        withBase&&this.baseName==='satellite'?'CTAmap · OSM · NLSC · Imagery © Esri and contributors':
+      let top=size.y+y+20;
+      if (ranks) {
+        const key=(ranks&1?'◎ 省级行政中心  ':'')+(ranks&2?'○ 地级行政中心':'');
+        context.fillText(key,14,top,size.x-28);top+=20;
+      }
+      const credit=withBase?'CTAmap · NLSC · OpenFreeMap · © OpenMapTiles · © OpenStreetMap':
         'CTAmap · © OpenStreetMap contributors · NLSC';
-      context.fillText(credit,14,size.y+43,size.x-28);
+      context.fillText(credit,14,top,size.x-28);
+      context.fillText('区划示意 · 仅供参考',14,top+20,size.x-28);
       return output.toDataURL('image/png');
     };
-    let uri,hasTiles=this.vectorReady||rasterTiles.length>0;
-    try{uri=draw(hasTiles);}catch{output.width=output.width;hasTiles=false;uri=draw(false);}
-    const link=document.createElement('a');link.href=uri;link.download='界图区划地图.png';link.click();
-    return hasTiles;
+    try{return draw(this.vectorReady && !this.separateOverview(box));}catch{output.width=output.width;return draw(false);}
   }
 }
